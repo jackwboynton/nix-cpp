@@ -92,6 +92,24 @@ installed headers and modules. Depend on that package to select one component;
 depend on the whole project to select all its libraries. Internal and installed
 dependencies use the same graph, including private edges and cycle diagnostics.
 
+## Project compiler
+
+Choose the application's compiler without replacing the dependency package set:
+
+```nix
+cpp.project {
+  stdenv = pkgs.llvmPackages_23.stdenv;
+  # ...
+}
+```
+
+The selected stdenv is used for target builds, the development shell, modules,
+LTO/archive tools, and compilation-database generation. Dependencies still come
+from the packages you declare; this does not rebuild them with the new compiler
+or establish C++ runtime compatibility for you.
+Explicit library artifacts with known package platforms are checked for target
+triple and libc mismatches before building.
+
 ## Tests
 
 Set `testSources` on a library or executable to create a sibling executable named

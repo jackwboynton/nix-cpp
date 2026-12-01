@@ -1,6 +1,10 @@
 { lib, external }:
 
-{ targets, targetAliases }:
+{
+  targets,
+  targetAliases,
+  hostPlatform ? null,
+}:
 
 let
   testTargets =
@@ -40,7 +44,7 @@ let
 
   allTargets = lib.attrValues expandedTargets;
 
-  normalize =
+  normalizeUnchecked =
     dependency:
     if lib.isDerivation dependency then
       external { package = dependency; }
@@ -56,6 +60,29 @@ let
         throw "cpp.project: dependency '${dependency.name}' refers to a removed target"
     else
       dependency;
+
+  normalize =
+    dependency:
+    let
+      target = normalizeUnchecked dependency;
+      platform = target.package.stdenv.hostPlatform or null;
+      check =
+        target.type == "external"
+        && (target.artifact or null) != null
+        && hostPlatform != null
+        && platform != null;
+    in
+    assert lib.assertMsg
+      (
+        !check
+        || (
+          platform.config == hostPlatform.config && (platform.libc or null) == (hostPlatform.libc or null)
+        )
+      )
+      "cpp.project: ${target.package.name} targets ${platform.config} (${
+        platform.libc or "unknown libc"
+      }), but the project targets ${hostPlatform.config} (${hostPlatform.libc or "unknown libc"})";
+    target;
 
   # Identity excludes dependency edges so recursive declarations can be diagnosed.
   identity =

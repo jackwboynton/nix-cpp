@@ -31,6 +31,7 @@ let
         ;
 
       toolchain = (import ./toolchain.nix { inherit pkgs; }) {
+        base = projectArgs.stdenv or pkgs.stdenv;
         optimization = projectArgs.optimization or 2;
         lto = projectArgs.lto or false;
       };
@@ -42,6 +43,7 @@ let
 
       graph = (import ./graph.nix { inherit lib external; }) {
         inherit targets targetAliases;
+        inherit (toolchain.stdenv) hostPlatform;
       };
 
       inherit (graph)
@@ -85,7 +87,7 @@ let
         target: module:
         "${targetPackages.${targetAliases.${target.name}}}/lib/modules/${moduleSupport.moduleFile module}";
 
-      exeSuffix = pkgs.stdenv.hostPlatform.extensions.executable or "";
+      exeSuffix = toolchain.stdenv.hostPlatform.extensions.executable or "";
 
       sources = (import ./sources.nix { inherit lib; }) {
         inherit src usageFor;
