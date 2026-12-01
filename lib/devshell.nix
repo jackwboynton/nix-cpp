@@ -24,7 +24,7 @@ let
   runCases = lib.concatStringsSep "\n" (
     lib.mapAttrsToList (
       key: target:
-      "  ${lib.escapeShellArg key}) executable=${lib.escapeShellArg "build/bin/${target.name}${exeSuffix}"} ;;"
+      "  ${lib.escapeShellArg key}) executable=${lib.escapeShellArg "build/bin/${if (target.outputName or null) != null then target.outputName else "${target.name}${exeSuffix}"}"} ;;"
     ) executables
   );
 in
