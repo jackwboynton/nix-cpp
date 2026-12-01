@@ -8,6 +8,7 @@
   compdb,
   exeSuffix,
   stdenv ? pkgs.stdenv,
+  pkgConfigTool ? pkgs.buildPackages.pkg-config,
 }:
 
 let
@@ -31,7 +32,7 @@ in
 (pkgs.mkShell.override { inherit stdenv; }) {
   packages = [
     pkgs.buildPackages.ninja
-    pkgs.buildPackages.pkg-config
+    pkgConfigTool
 
     (pkgs.buildPackages.writeShellScriptBin "build" ''
       exec ${ninjaCommand} "$@"

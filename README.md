@@ -87,10 +87,21 @@ a build derivation, with no evaluation-time builds or alternative package set.
 Use `dependencies` for providers needed by public headers, including ones whose
 `.pc` file labels the link requirement private.
 
+For a package set that already supplies static libraries, set
+`pkgConfigStatic = true;` on `cpp.project` to keep ordinary package dependencies
+and target `pkgConfig` lists. This uses pkgconf's `--static` compile and link
+queries, including private fields and transitive requirements. Dependencies must
+make those `.pc` files available, for example through `propagatedBuildInputs`.
+The option defaults to false; it does not build static variants or force archive
+selection when a package also contains shared libraries.
+
 Each `project.targetPackages.<key>` library exports this metadata, including its
 installed headers and modules. Depend on that package to select one component;
 depend on the whole project to select all its libraries. Internal and installed
 dependencies use the same graph, including private edges and cycle diagnostics.
+
+`cpp.project.postBuild` runs after the aggregate output is assembled, with `$out`
+available for staging assets. It is retained by `project.override`.
 
 ## Project compiler
 
@@ -109,6 +120,26 @@ from the packages you declare; this does not rebuild them with the new compiler
 or establish C++ runtime compatibility for you.
 Explicit library artifacts with known package platforms are checked for target
 triple and libc mismatches before building.
+
+For Emscripten, use the same stdenv for the project and its library recipes:
+
+```nix
+wasm = cpp.emscriptenStdenv {
+  base = pkgs.llvmPackages_23.stdenv;
+  emscripten = pkgs.emscripten.override { llvmPackages = pkgs.llvmPackages_23; };
+  pthreads = true;
+};
+```
+
+This configures Autotools, CMake, Meson, modules, and the development shell.
+`lto = true` selects full LLVM LTO for Emscripten. It does not adapt library
+source code that depends on unsupported operating-system APIs.
+
+With `cpp` created from a MinGW package set, `cpp.mingwStdenv { }` configures
+resource preprocessing for Clang and large objects for GCC. To upgrade Clang
+while retaining the base toolchain's target runtimes, pass
+`llvmPackages = pkgs.buildPackages.llvmPackages_23;`. Rebuilding dependencies
+with this stdenv remains the caller's choice.
 
 ## Executable outputs
 

@@ -12,6 +12,7 @@ let
   isClang = cc.isClang or false;
   isGcc = cc.isGNU or false;
   isDarwin = base.hostPlatform.isDarwin;
+  isEmscripten = pkgs.lib.hasInfix "emscripten" base.hostPlatform.config;
 
   optimizationFlag =
     if
@@ -31,6 +32,8 @@ let
   ltoFlags =
     if !lto then
       [ ]
+    else if isEmscripten then
+      [ "-flto=full" ]
     else if isClang then
       [ "-flto=thin" ]
     else if isGcc then
@@ -39,7 +42,7 @@ let
       throw "nix-cpp: LTO is unsupported for this compiler";
 
   selectedCC =
-    if lto && isClang && !isDarwin then
+    if lto && isClang && !isDarwin && !isEmscripten then
       cc.override {
         bintools = cc.cc.llvmPackages.bintools;
       }
