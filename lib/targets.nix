@@ -80,6 +80,7 @@ let
   external =
     {
       package,
+      compileFlags ? [ ],
       includes ? [ ],
       linkLibraries ? [ ],
       linkFlags ? [ ],
@@ -124,6 +125,8 @@ let
       libraryFile = selectedFile;
       artifact = if selectedFile == null then null else "${lib.getLib package}/${selectedFile}";
       moduleFiles = usage.moduleFiles or [ ];
+      compileFlags = (usage.compileFlags or [ ]) ++ compileFlags;
+      pkgConfigModule = usage.pkgConfigModule or null;
       includes = (usage.includes or [ ]) ++ includes;
       linkFlags = (usage.linkFlags or [ ]) ++ linkFlags;
       linkLibraries = (usage.linkLibraries or [ ]) ++ linkLibraries;

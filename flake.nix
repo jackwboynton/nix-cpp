@@ -54,6 +54,10 @@
           )
         ) { } examples
         // {
+          pkg-config-components = import ./tests/pkg-config.nix {
+            pkgs = nixpkgs.legacyPackages.${system};
+            cpp = self.lib.mkCpp nixpkgs.legacyPackages.${system};
+          };
           dependencies = import ./tests/dependencies.nix {
             pkgs = nixpkgs.legacyPackages.${system};
             cpp = self.lib.mkCpp nixpkgs.legacyPackages.${system};

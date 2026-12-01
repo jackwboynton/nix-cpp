@@ -66,8 +66,26 @@ only to consumers' static links. Private link traversal stops at `linkage =
 An explicit artifact owns its link interface: declare its other libraries through
 dependencies, `linkLibraries`, `linkFlags`, or `pkgConfig`. `pkgConfig` retains its
 existing behavior and describes additional library requirements; listing the exact
-artifact's own module can add a competing `-l` flag. Artifact-aware pkg-config
-import is separate work.
+artifact's own module can add a competing `-l` flag. Use `cpp.pkgConfig` to import
+the artifact's own metadata instead:
+
+```nix
+foo = cpp.pkgConfig {
+  package = pkgs.foo;
+  module = "foo";
+  linkage = "static";
+  libraryFile = "lib/libfoo.a";
+  privateDependencies = [ bar ];
+};
+```
+
+This reads that component's flags with pkgconf, replaces its `-lfoo` with the exact
+artifact, and includes `Libs.private` only for static components. Declare providers
+for its `Requires`/`Requires.private` edges; missing providers are errors. Shared
+components do not pull in their private link requirements. Metadata extraction is
+a build derivation, with no evaluation-time builds or alternative package set.
+Use `dependencies` for providers needed by public headers, including ones whose
+`.pc` file labels the link requirement private.
 
 Each `project.targetPackages.<key>` library exports this metadata, including its
 installed headers and modules. Depend on that package to select one component;
