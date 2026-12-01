@@ -138,7 +138,33 @@ let
     privateDependencies = [ shared ];
   };
   graph = graphFor { };
+  component =
+    file: dependencies:
+    cpp.external {
+      package = vendor;
+      linkage = "static";
+      libraryFile = "lib/${file}.a";
+      inherit dependencies;
+    };
+  # Identical parent identities must not hide different declarations below them.
+  repeated = cpp.library {
+    name = "repeated";
+    sources = [ ];
+    private.dependencies =
+      map (file: component "parent" [ (component "middle" [ (component file [ ]) ]) ])
+        [
+          "left"
+          "right"
+        ];
+  };
 in
+assert
+  map (t: t.libraryFile) (lib.tail (graph.linkClosure repeated)) == [
+    "lib/parent.a"
+    "lib/middle.a"
+    "lib/left.a"
+    "lib/right.a"
+  ];
 assert
   map (t: t.name) ((graphFor nodes).linkClosure nodes.a) == [
     "a"

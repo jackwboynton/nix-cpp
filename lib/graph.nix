@@ -89,7 +89,8 @@ let
       (target.package.name or (builtins.baseNameOf (toString target.package)))
       + lib.optionalString ((target.libraryFile or null) != null) ":${target.libraryFile}";
 
-  # Visit each declaration once, retaining edges from repeated component references.
+  # Inspect every declaration before deduplicating: equal parent identities may
+  # contain different declarations further down the graph.
   # Topological ordering puts every dependent before its libraries, including diamonds.
   traverse =
     children: roots:
@@ -101,17 +102,11 @@ let
           key = identity target;
           deps = children target;
           edges = map (dep: identity (normalize dep)) deps;
-          instance = builtins.toJSON [
-            key
-            edges
-          ];
         in
         if lib.any (entry: entry.key == key) stack then
           throw "cpp.project: dependency cycle: ${
             lib.concatStringsSep " -> " ((map (entry: entry.label) stack) ++ [ (label target) ])
           }"
-        else if lib.elem instance state.seen then
-          state
         else
           lib.foldl'
             (visit (
@@ -124,13 +119,11 @@ let
               ]
             ))
             {
-              seen = state.seen ++ [ instance ];
               entries = state.entries ++ [ { inherit target key edges; } ];
             }
             deps;
       visited =
         (lib.foldl' (visit [ ]) {
-          seen = [ ];
           entries = [ ];
         } roots).entries;
       keys = lib.unique (map (entry: entry.key) visited);
