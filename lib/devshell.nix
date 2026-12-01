@@ -62,8 +62,8 @@ in
       fi
       exec ${iwyu}/bin/iwyu_tool.py -p . "$@"
     '')
-  ]
-  ++ externalPackages;
+  ];
+  buildInputs = externalPackages;
 
   shellHook = ''
     complete -W ${lib.escapeShellArg (lib.concatStringsSep " " (lib.attrNames expandedTargets))} run build
