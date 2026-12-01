@@ -6,6 +6,7 @@
   executables,
   allTargets,
   closure,
+  linkClosure,
   usageFor,
   dependenciesFor,
   cxxFlags,
@@ -34,17 +35,19 @@ let
     else
       "$$AR";
 
-  pkgConfigFor = target: lib.unique (lib.concatMap (dep: dep.pkgConfig or [ ]) (closure target));
+  pkgConfigFor = target: lib.unique (lib.concatMap (dep: dep.pkgConfig or [ ]) (linkClosure target));
   compilePkgConfigFor =
     target: lib.unique (lib.concatMap (dep: dep.pkgConfig or [ ]) (usageFor target));
+
+  hasPkgConfig = target: pkgConfigFor target != [ ] || compilePkgConfigFor target != [ ];
 
   pkgConfigFile = mode: target: "build/deps/${target.name}.${mode}.rsp";
 
   pkgConfigFlags =
-    mode: target: lib.optionalString (pkgConfigFor target != [ ]) "@${pkgConfigFile mode target}";
+    mode: target: lib.optionalString (hasPkgConfig target) "@${pkgConfigFile mode target}";
 
   pkgConfigDependency =
-    mode: target: lib.optionalString (pkgConfigFor target != [ ]) " | ${pkgConfigFile mode target}";
+    mode: target: lib.optionalString (hasPkgConfig target) " | ${pkgConfigFile mode target}";
 
   pkgConfigRule =
     target:
@@ -56,7 +59,7 @@ let
         "${lib.getDev dep.package}/share/pkgconfig"
       ]) (lib.filter (dep: dep.type == "external") (closure target));
     in
-    lib.optionalString (modules != [ ]) ''
+    lib.optionalString (hasPkgConfig target) ''
       build ${pkgConfigFile "cflags" target} ${pkgConfigFile "libs" target}: pkg_config
         modules = ${lib.escapeShellArgs modules}
         compile_modules = ${lib.escapeShellArgs (compilePkgConfigFor target)}
@@ -96,16 +99,18 @@ let
   linkFlagsFor =
     target:
     let
-      related = closure target;
-      extraLibraries = lib.concatMap (dep: dep.linkLibraries or [ ]) related;
-      externalFlags = lib.concatMap (dep: dep.linkFlags or [ ]) (
-        lib.filter (dep: dep.type == "external") related
-      );
+      related = lib.tail (linkClosure target);
+      libraryFlags =
+        dep:
+        lib.optional (dep.type == "library") (lib.escapeShellArg (libraryPathFor dep))
+        ++ lib.optional ((dep.artifact or null) != null) (lib.escapeShellArg dep.artifact)
+        ++ (dep.linkFlags or [ ])
+        ++ map (name: "-l${lib.escapeShellArg name}") (dep.linkLibraries or [ ]);
     in
     lib.concatStringsSep " " (
       (target.linkFlags or [ ])
-      ++ externalFlags
-      ++ map (name: "-l${lib.escapeShellArg name}") extraLibraries
+      ++ map (name: "-l${lib.escapeShellArg name}") (target.linkLibraries or [ ])
+      ++ lib.concatMap libraryFlags related
       ++ [ (pkgConfigFlags "libs" target) ]
     );
 
@@ -120,7 +125,7 @@ let
             m: [ m.path ] ++ lib.optional (toolchain.stdenv.cc.isGNU or false) (modules.localModulePath m)
           ) entries
         )
-        ++ lib.optional (pkgConfigFor target != [ ]) (pkgConfigFile "cflags" target);
+        ++ lib.optional (hasPkgConfig target) (pkgConfigFile "cflags" target);
     in
     lib.optionalString (paths != [ ]) " | ${lib.concatStringsSep " " paths}";
 
@@ -209,6 +214,7 @@ let
     let
       dependencies = dependenciesFor target;
       libraries = map libraryPathFor (lib.filter (t: t.type == "library") dependencies);
+      artifacts = map (t: t.artifact) (lib.filter (t: (t.artifact or null) != null) dependencies);
       assets = target.assets or [ ];
       assetStamp = "build/.${target.name}-assets";
       assetPath =
@@ -229,7 +235,7 @@ let
       inputs =
         objectsFor target
         ++ lib.imap0 (i: _: modules.moduleObject target i) (target.modules or [ ])
-        ++ (if target.type == "executable" then libraries else [ ]);
+        ++ (if target.type == "executable" then libraries ++ artifacts else [ ]);
       assetDependency = if target.type == "executable" && assets != [ ] then " || ${assetStamp}" else "";
       assetRule =
         if target.type != "executable" || assets == [ ] then
@@ -251,9 +257,14 @@ let
       build ${outputFor target}: ${rule} ${lib.concatStringsSep " " inputs}${
         lib.optionalString (target.type == "executable") (pkgConfigDependency "libs" target)
       }${assetDependency}
-      ${lib.optionalString (
-        target.type == "executable"
-      ) "  ldflags = ${linkFlags} ${linkFlagsFor target}"}
+      ${lib.optionalString (target.type == "executable") (
+        "  objects = ${
+            lib.escapeShellArgs (
+              objectsFor target ++ lib.imap0 (i: _: modules.moduleObject target i) (target.modules or [ ])
+            )
+          }\n"
+        + "  ldflags = ${linkFlags} ${linkFlagsFor target}\n"
+      )}
       build ${key}: phony ${outputFor target}
     '';
 
@@ -273,7 +284,7 @@ let
     else
       pkgs.writeText "build.ninja" ''
         rule pkg_config
-          command = export PKG_CONFIG_PATH=$pcpath"$''${PKG_CONFIG_PATH:+:$''${PKG_CONFIG_PATH}}" && mkdir -p $$(dirname $cflags) && { if [ -z "$compile_modules" ]; then :; else "$''${PKG_CONFIG:-pkg-config}" --cflags $compile_modules; fi; } > $cflags.tmp && "$''${PKG_CONFIG:-pkg-config}" --libs $modules > $libs.tmp && mv $cflags.tmp $cflags && mv $libs.tmp $libs
+          command = export PKG_CONFIG_PATH=$pcpath"$''${PKG_CONFIG_PATH:+:$''${PKG_CONFIG_PATH}}" && mkdir -p $$(dirname $cflags) && { if [ -z "$compile_modules" ]; then :; else "$''${PKG_CONFIG:-pkg-config}" --cflags $compile_modules; fi; } > $cflags.tmp && { if [ -z "$modules" ]; then :; else "$''${PKG_CONFIG:-pkg-config}" --libs $modules; fi; } > $libs.tmp && mv $cflags.tmp $cflags && mv $libs.tmp $libs
           description = PKG_CONFIG $modules
 
         rule compile
@@ -297,7 +308,7 @@ let
           description = AR $out
 
         rule link
-          command = mkdir -p $$(dirname $out) && $cxx $in $ldflags -o $out
+          command = mkdir -p $$(dirname $out) && $cxx $objects $ldflags -o $out
           description = LINK $out
 
         rule copy_assets
@@ -338,7 +349,7 @@ rec {
         ' -- "''${flags[@]}" > compile_commands.json
   '';
   compdbDependencies =
-    map (pkgConfigFile "cflags") (lib.filter (target: pkgConfigFor target != [ ]) allTargets)
+    map (pkgConfigFile "cflags") (lib.filter hasPkgConfig allTargets)
     ++ lib.concatMap (target: map modules.localModulePath (target.modules or [ ])) allTargets
     ++ map modules.localModulePath stagedModules;
 
