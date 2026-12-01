@@ -38,8 +38,10 @@ let
         lib.getBin
           pkgs.buildPackages."llvmPackages_${lib.versions.major toolchain.stdenv.cc.cc.version}".llvm
       }/bin/llvm-ar"
+    else if toolchain.archiveTool == "ar" then
+      "$$AR"
     else
-      "$$AR";
+      lib.escapeShellArg toolchain.archiveTool;
 
   pkgConfigFor = target: lib.unique (lib.concatMap (dep: dep.pkgConfig or [ ]) (linkClosure target));
   compilePkgConfigFor =

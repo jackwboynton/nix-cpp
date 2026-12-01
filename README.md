@@ -121,25 +121,32 @@ or establish C++ runtime compatibility for you.
 Explicit library artifacts with known package platforms are checked for target
 triple and libc mismatches before building.
 
-For Emscripten, use the same stdenv for the project and its library recipes:
+Toolchain settings can adapt a supplied Nixpkgs stdenv without replacing its
+compiler tools:
 
 ```nix
-wasm = cpp.emscriptenStdenv {
-  base = pkgs.llvmPackages_23.stdenv;
-  emscripten = pkgs.emscripten.override { llvmPackages = pkgs.llvmPackages_23; };
-  pthreads = true;
-};
+cpp.project {
+  stdenv = customStdenv;
+  optimization = 3;
+  lto = true;
+  toolchain = {
+    ltoFlags = [ "-flto=full" ];
+    bintools = null;
+    archiveTool = "ar";
+  };
+  # ...
+}
 ```
 
-This configures Autotools, CMake, Meson, modules, and the development shell.
-`lto = true` selects full LLVM LTO for Emscripten. It does not adapt library
-source code that depends on unsupported operating-system APIs.
+`bintools = null` preserves the supplied stdenv and compiler. Otherwise an
+explicit Nixpkgs bintools package is selected with `overrideCC`; the default
+still selects LLVM bintools for non-Darwin Clang LTO. `archiveTool = "ar"` uses
+the environment's `AR`; `gcc-ar`, `llvm-ar`, or an executable path can be selected
+explicitly. Optimization and `lto` remain project settings: overriding
+`lto = false` removes the configured LTO flags from compilation and linking.
 
-With `cpp` created from a MinGW package set, `cpp.mingwStdenv { }` configures
-resource preprocessing for Clang and large objects for GCC. To upgrade Clang
-while retaining the base toolchain's target runtimes, pass
-`llvmPackages = pkgs.buildPackages.llvmPackages_23;`. Rebuilding dependencies
-with this stdenv remains the caller's choice.
+Platform setup and dependency recipes remain outside nix-cpp. Supply a stdenv
+built with Nixpkgs compiler wrappers and stdenv adapters when these need changes.
 
 ## Executable outputs
 

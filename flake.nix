@@ -66,11 +66,11 @@
             pkgs = nixpkgs.legacyPackages.${system};
             cpp = self.lib.mkCpp nixpkgs.legacyPackages.${system};
           };
-          emscripten-toolchain = import ./tests/emscripten-toolchain.nix {
+          project-toolchain = import ./tests/toolchain.nix {
             pkgs = nixpkgs.legacyPackages.${system};
             cpp = self.lib.mkCpp nixpkgs.legacyPackages.${system};
           };
-          project-toolchain = import ./tests/toolchain.nix {
+          custom-toolchain = import ./tests/custom-toolchain.nix {
             pkgs = nixpkgs.legacyPackages.${system};
             cpp = self.lib.mkCpp nixpkgs.legacyPackages.${system};
           };
@@ -81,11 +81,6 @@
           iwyu = import ./tests/iwyu.nix {
             pkgs = nixpkgs.legacyPackages.${system};
             cpp = self.lib.mkCpp nixpkgs.legacyPackages.${system};
-          };
-        }
-        // lib.optionalAttrs (system == "x86_64-linux") {
-          mingw-toolchain = import ./tests/mingw-toolchain.nix {
-            pkgs = nixpkgs.legacyPackages.${system};
           };
         }
       );

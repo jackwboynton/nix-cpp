@@ -30,18 +30,22 @@ let
         targets
         ;
 
-      toolchain = (import ./toolchain.nix { inherit pkgs; }) {
-        base = projectArgs.stdenv or pkgs.stdenv;
-        optimization = projectArgs.optimization or 2;
-        lto = projectArgs.lto or false;
-      };
+      toolchain = (import ./toolchain.nix { inherit pkgs; }) (
+        (projectArgs.toolchain or { })
+        // {
+          base = projectArgs.stdenv or pkgs.stdenv;
+          optimization = projectArgs.optimization or 2;
+          lto = projectArgs.lto or false;
+        }
+      );
 
       version = projectArgs.version or "0.1.0";
       cxxFlags = projectArgs.cxxFlags or toolchain.languageDefaults.cxxFlags;
       objcFlags = projectArgs.objcFlags or toolchain.languageDefaults.objcFlags;
       objcxxFlags = projectArgs.objcxxFlags or toolchain.languageDefaults.objcxxFlags;
       pkgConfigStatic = projectArgs.pkgConfigStatic or false;
-      pkgConfigTool = if pkgConfigStatic then pkgs.buildPackages.pkgconf else pkgs.buildPackages.pkg-config;
+      pkgConfigTool =
+        if pkgConfigStatic then pkgs.buildPackages.pkgconf else pkgs.buildPackages.pkg-config;
 
       graph = (import ./graph.nix { inherit lib external; }) {
         inherit targets targetAliases;
