@@ -42,13 +42,11 @@
         system:
         let
           nativePkgs = nixpkgs.legacyPackages.${system};
-          emPkgs = nativePkgs // {
-            stdenv = nativePkgs.emscriptenStdenv;
-          };
-          cpp = nix-cpp.lib.mkCpp emPkgs;
+          cpp = nix-cpp.lib.mkCpp nativePkgs;
         in
         cpp.project {
           name = "hello";
+          stdenv = nativePkgs.emscriptenStdenv;
           src = ./.;
           cxxFlags = "-std=c++23 -O2";
           nativeBuildInputs = [ nativePkgs.buildPackages.nodejs ];
@@ -63,6 +61,8 @@
 
           targets.hello = cpp.executable {
             name = "hello";
+            outputName = "hello.js";
+            linkOutputs = [ "hello.wasm" ];
             sources = [ "main.cpp" ];
           };
         }
@@ -118,7 +118,8 @@
           '';
 
           emscripten = pkgs.runCommand "check-hello" { } ''
-            test "$(${pkgs.buildPackages.nodejs}/bin/node ${emscriptenApp}/bin/hello)" = "Hello from nix-cpp!"
+            test -s ${emscriptenApp}/bin/hello.wasm
+            test "$(${pkgs.buildPackages.nodejs}/bin/node ${emscriptenApp}/bin/hello.js)" = "Hello from nix-cpp!"
             touch "$out"
           '';
 

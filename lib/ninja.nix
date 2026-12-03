@@ -184,7 +184,9 @@ let
     if target.type == "library" then
       "build/lib/lib${target.name}.a"
     else
-      "build/bin/${target.name}${exeSuffix}";
+      "build/bin/${
+        if (target.outputName or null) != null then target.outputName else "${target.name}${exeSuffix}"
+      }";
 
   compileRules =
     target:
@@ -248,6 +250,7 @@ let
           '';
 
       rule = if target.type == "library" then "archive" else "link";
+      sidecars = map (name: "build/bin/${name}") (target.linkOutputs or [ ]);
     in
     ''
       ${pkgConfigRule target}
@@ -255,7 +258,9 @@ let
       ${compileRules target}
       ${assetRule}
 
-      build ${outputFor target}: ${rule} ${lib.concatStringsSep " " inputs}${
+      build ${outputFor target}${
+        lib.optionalString (sidecars != [ ]) " | ${lib.concatStringsSep " " sidecars}"
+      }: ${rule} ${lib.concatStringsSep " " inputs}${
         lib.optionalString (target.type == "executable") (pkgConfigDependency "libs" target)
       }${assetDependency}
       ${lib.optionalString (target.type == "executable") (
@@ -263,6 +268,13 @@ let
             lib.escapeShellArgs (
               objectsFor target ++ lib.imap0 (i: _: modules.moduleObject target i) (target.modules or [ ])
             )
+          }\n"
+        + "  binary = ${lib.escapeShellArg (outputFor target)}\n"
+        + "  verify_outputs = ${
+            if sidecars == [ ] then
+              ":"
+            else
+              lib.concatMapStringsSep " && " (path: "test -f ${lib.escapeShellArg path}") sidecars
           }\n"
         + "  ldflags = ${linkFlags} ${linkFlagsFor target}\n"
       )}
@@ -274,13 +286,36 @@ let
     lib.any (
       asset:
       lib.elem (builtins.baseNameOf asset) (
-        map (exe: "${exe.name}${exeSuffix}") (lib.attrValues executables)
+        lib.concatMap (exe: [ (builtins.baseNameOf (outputFor exe)) ] ++ (exe.linkOutputs or [ ])) (
+          lib.attrValues executables
+        )
       )
     ) (target.assets or [ ])
   ) (lib.attrValues executables);
 
+  executableFiles = lib.concatMap (
+    target:
+    [
+      (if (target.outputName or null) != null then target.outputName else "${target.name}${exeSuffix}")
+    ]
+    ++ (target.linkOutputs or [ ])
+  ) (lib.attrValues executables);
+
   ninjaFile =
-    if assetNameConflict then
+    if
+      lib.any (
+        name:
+        builtins.match "[a-zA-Z0-9_+.-]+" name == null
+        || lib.elem name [
+          "."
+          ".."
+        ]
+      ) executableFiles
+    then
+      throw "cpp.project: executable output names must be plain filenames"
+    else if lib.length executableFiles != lib.length (lib.unique executableFiles) then
+      throw "cpp.project: executable output filenames must be unique"
+    else if assetNameConflict then
       throw "cpp.project: asset directory names cannot match executable filenames"
     else
       pkgs.writeText "build.ninja" ''
@@ -309,7 +344,7 @@ let
           description = AR $out
 
         rule link
-          command = mkdir -p $$(dirname $out) && $cxx $objects $ldflags -o $out
+          command = mkdir -p $$(dirname $binary) && $cxx $objects $ldflags -o $binary && $verify_outputs
           description = LINK $out
 
         rule copy_assets

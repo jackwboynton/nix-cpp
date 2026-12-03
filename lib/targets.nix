@@ -22,6 +22,8 @@ let
       linkLibraries ? [ ],
       testSources ? [ ],
       assets ? [ ],
+      outputName ? null,
+      linkOutputs ? [ ],
     }:
     let
       public = scope (args.public or { });
@@ -75,6 +77,7 @@ let
     }
     // lib.optionalAttrs (type == "executable") {
       assets = args.assets or [ ];
+      inherit outputName linkOutputs;
     };
 
   external =

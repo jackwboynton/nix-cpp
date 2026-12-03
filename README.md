@@ -110,6 +110,23 @@ or establish C++ runtime compatibility for you.
 Explicit library artifacts with known package platforms are checked for target
 triple and libc mismatches before building.
 
+## Executable outputs
+
+For a linker that emits multiple files, declare their filenames on the target:
+
+```nix
+cpp.executable {
+  name = "client";
+  sources = [ "main.cpp" ];
+  outputName = "client.js";
+  linkOutputs = [ "client.wasm" ];
+}
+```
+
+Ninja tracks the additional outputs and relinks if one disappears. The link must
+produce every declared file. They are installed together in `bin`; `run client`
+uses `outputName`. The compiler and any required runtime must still be configured.
+
 ## Tests
 
 Set `testSources` on a library or executable to create a sibling executable named
