@@ -4,6 +4,7 @@ let
     name = "link-outputs";
     src = ../examples/hello;
     cxxFlags = "-std=c++23";
+    postBuild = ''touch "$out/staged-assets"'';
     targets.app = cpp.executable {
       name = "app";
       sources = [ "main.cpp" ];
@@ -33,6 +34,8 @@ pkgs.runCommandCC "check-link-outputs"
   ''
     test "$(${project}/bin/application.bin)" = "Hello from nix-cpp!"
     test -s ${project}/bin/application.map
+    test -f ${project}/staged-assets
+    test -f ${project.override { version = "0.2.0"; }}/staged-assets
     cp ${../examples/hello/main.cpp} main.cpp
     run app > first.log
     grep -q 'Hello from nix-cpp!' first.log

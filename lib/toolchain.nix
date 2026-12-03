@@ -4,6 +4,25 @@
   base ? pkgs.stdenv,
   optimization ? 2,
   lto ? false,
+  ltoFlags ?
+    if base.cc.isClang or false then
+      [ "-flto=thin" ]
+    else if base.cc.isGNU or false then
+      [ "-flto" ]
+    else
+      throw "nix-cpp: LTO is unsupported for this compiler",
+  bintools ?
+    if lto && (base.cc.isClang or false) && !base.hostPlatform.isDarwin then
+      base.cc.cc.llvmPackages.bintools
+    else
+      null,
+  archiveTool ?
+    if lto && (base.cc.isGNU or false) then
+      "gcc-ar"
+    else if lto && (base.cc.isClang or false) && base.hostPlatform.isDarwin then
+      "llvm-ar"
+    else
+      "ar",
 }:
 
 let
@@ -11,7 +30,6 @@ let
 
   isClang = cc.isClang or false;
   isGcc = cc.isGNU or false;
-  isDarwin = base.hostPlatform.isDarwin;
 
   optimizationFlag =
     if
@@ -28,28 +46,11 @@ let
     else
       throw "nix-cpp: invalid optimization level";
 
-  ltoFlags =
-    if !lto then
-      [ ]
-    else if isClang then
-      [ "-flto=thin" ]
-    else if isGcc then
-      [ "-flto" ]
-    else
-      throw "nix-cpp: LTO is unsupported for this compiler";
-
-  selectedCC =
-    if lto && isClang && !isDarwin then
-      cc.override {
-        bintools = cc.cc.llvmPackages.bintools;
-      }
-    else
-      cc;
-
-  stdenv = pkgs.overrideCC base selectedCC;
+  stdenv =
+    if bintools == null then base else pkgs.overrideCC base (cc.override { inherit bintools; });
 in
 {
-  inherit stdenv;
+  inherit stdenv archiveTool;
   moduleExtension =
     if isGcc then
       "gcm"
@@ -58,17 +59,10 @@ in
     else
       throw "cpp.project: named C++ modules require GCC or Clang";
 
-  compileFlags = [ optimizationFlag ] ++ ltoFlags;
-  linkFlags = [ optimizationFlag ] ++ ltoFlags;
+  compileFlags = [ optimizationFlag ] ++ pkgs.lib.optionals lto ltoFlags;
+  linkFlags = [ optimizationFlag ] ++ pkgs.lib.optionals lto ltoFlags;
 
   # GCC's wrappers load the compiler's LTO plugin when handling archives.
-  archiveTool =
-    if lto && isGcc then
-      "gcc-ar"
-    else if lto && isClang && isDarwin then
-      "llvm-ar"
-    else
-      "ar";
   ranlibTool = if lto && isGcc then "gcc-ranlib" else "ranlib";
 
   languageDefaults = {

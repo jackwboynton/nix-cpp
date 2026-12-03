@@ -87,10 +87,21 @@ a build derivation, with no evaluation-time builds or alternative package set.
 Use `dependencies` for providers needed by public headers, including ones whose
 `.pc` file labels the link requirement private.
 
+For a package set that already supplies static libraries, set
+`pkgConfigStatic = true;` on `cpp.project` to keep ordinary package dependencies
+and target `pkgConfig` lists. This uses pkgconf's `--static` compile and link
+queries, including private fields and transitive requirements. Dependencies must
+make those `.pc` files available, for example through `propagatedBuildInputs`.
+The option defaults to false; it does not build static variants or force archive
+selection when a package also contains shared libraries.
+
 Each `project.targetPackages.<key>` library exports this metadata, including its
 installed headers and modules. Depend on that package to select one component;
 depend on the whole project to select all its libraries. Internal and installed
 dependencies use the same graph, including private edges and cycle diagnostics.
+
+`cpp.project.postBuild` runs after the aggregate output is assembled, with `$out`
+available for staging assets. It is retained by `project.override`.
 
 ## Project compiler
 
@@ -109,6 +120,33 @@ from the packages you declare; this does not rebuild them with the new compiler
 or establish C++ runtime compatibility for you.
 Explicit library artifacts with known package platforms are checked for target
 triple and libc mismatches before building.
+
+Toolchain settings can adapt a supplied Nixpkgs stdenv without replacing its
+compiler tools:
+
+```nix
+cpp.project {
+  stdenv = customStdenv;
+  optimization = 3;
+  lto = true;
+  toolchain = {
+    ltoFlags = [ "-flto=full" ];
+    bintools = null;
+    archiveTool = "ar";
+  };
+  # ...
+}
+```
+
+`bintools = null` preserves the supplied stdenv and compiler. Otherwise an
+explicit Nixpkgs bintools package is selected with `overrideCC`; the default
+still selects LLVM bintools for non-Darwin Clang LTO. `archiveTool = "ar"` uses
+the environment's `AR`; `gcc-ar`, `llvm-ar`, or an executable path can be selected
+explicitly. Optimization and `lto` remain project settings: overriding
+`lto = false` removes the configured LTO flags from compilation and linking.
+
+Platform setup and dependency recipes remain outside nix-cpp. Supply a stdenv
+built with Nixpkgs compiler wrappers and stdenv adapters when these need changes.
 
 ## Executable outputs
 

@@ -30,16 +30,22 @@ let
         targets
         ;
 
-      toolchain = (import ./toolchain.nix { inherit pkgs; }) {
-        base = projectArgs.stdenv or pkgs.stdenv;
-        optimization = projectArgs.optimization or 2;
-        lto = projectArgs.lto or false;
-      };
+      toolchain = (import ./toolchain.nix { inherit pkgs; }) (
+        (projectArgs.toolchain or { })
+        // {
+          base = projectArgs.stdenv or pkgs.stdenv;
+          optimization = projectArgs.optimization or 2;
+          lto = projectArgs.lto or false;
+        }
+      );
 
       version = projectArgs.version or "0.1.0";
       cxxFlags = projectArgs.cxxFlags or toolchain.languageDefaults.cxxFlags;
       objcFlags = projectArgs.objcFlags or toolchain.languageDefaults.objcFlags;
       objcxxFlags = projectArgs.objcxxFlags or toolchain.languageDefaults.objcxxFlags;
+      pkgConfigStatic = projectArgs.pkgConfigStatic or false;
+      pkgConfigTool =
+        if pkgConfigStatic then pkgs.buildPackages.pkgconf else pkgs.buildPackages.pkg-config;
 
       graph = (import ./graph.nix { inherit lib external; }) {
         inherit targets targetAliases;
@@ -73,6 +79,7 @@ let
           cxxFlags
           objcFlags
           objcxxFlags
+          pkgConfigStatic
           exeSuffix
           ;
       };
@@ -130,6 +137,7 @@ let
               cxxFlags
               objcFlags
               objcxxFlags
+              pkgConfigStatic
               exeSuffix
               ;
             expandedTargets = selected;
@@ -151,7 +159,7 @@ let
           strictDeps = true;
           nativeBuildInputs = [
             pkgs.buildPackages.ninja
-            pkgs.buildPackages.pkg-config
+            pkgConfigTool
           ]
           ++ (projectArgs.nativeBuildInputs or [ ]);
           buildInputs = packages;
@@ -200,6 +208,7 @@ let
           pname = name;
           inherit version;
           paths = lib.attrValues targetPackages;
+          postBuild = projectArgs.postBuild or "";
           passthru = {
             targets = expandedTargets;
             inherit ninjaFile targetPackages;
@@ -208,7 +217,7 @@ let
               name = "${name}-compdb";
               inherit src;
               nativeBuildInputs = [
-                pkgs.buildPackages.pkg-config
+                pkgConfigTool
                 ninja.compdb
               ]
               ++ (projectArgs.nativeBuildInputs or [ ]);
@@ -240,6 +249,7 @@ let
                 executables
                 externalPackages
                 exeSuffix
+                pkgConfigTool
                 ;
               ninjaCommand = ninja.command;
               inherit (ninja) compdb;

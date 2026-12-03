@@ -13,6 +13,7 @@
   objcFlags,
   objcxxFlags,
   exeSuffix,
+  pkgConfigStatic ? false,
   pathFor ? (path: if builtins.isPath path then "${path}" else toString path),
   libraryPathFor ? (target: "build/lib/lib${target.name}.a"),
   dependencyModulePath ? (_dep: module: "build/modules/${module.name}.${toolchain.moduleExtension}"),
@@ -24,6 +25,11 @@ let
 
   compileFlags = lib.escapeShellArgs toolchain.compileFlags;
   linkFlags = lib.escapeShellArgs toolchain.linkFlags;
+  pkgConfigCommand =
+    if pkgConfigStatic then
+      "${lib.getExe pkgs.buildPackages.pkgconf} --static"
+    else
+      ''"$''${PKG_CONFIG:-pkg-config}"'';
   archiveCommand =
     if toolchain.archiveTool == "gcc-ar" then
       lib.escapeShellArg "${lib.getBin toolchain.stdenv.cc.cc}/bin/${toolchain.stdenv.cc.targetPrefix}gcc-ar"
@@ -32,8 +38,10 @@ let
         lib.getBin
           pkgs.buildPackages."llvmPackages_${lib.versions.major toolchain.stdenv.cc.cc.version}".llvm
       }/bin/llvm-ar"
+    else if toolchain.archiveTool == "ar" then
+      "$$AR"
     else
-      "$$AR";
+      lib.escapeShellArg toolchain.archiveTool;
 
   pkgConfigFor = target: lib.unique (lib.concatMap (dep: dep.pkgConfig or [ ]) (linkClosure target));
   compilePkgConfigFor =
@@ -320,7 +328,7 @@ let
     else
       pkgs.writeText "build.ninja" ''
         rule pkg_config
-          command = export PKG_CONFIG_PATH=$pcpath"$''${PKG_CONFIG_PATH:+:$''${PKG_CONFIG_PATH}}" && mkdir -p $$(dirname $cflags) && { if [ -z "$compile_modules" ]; then :; else "$''${PKG_CONFIG:-pkg-config}" --cflags $compile_modules; fi; } > $cflags.tmp && { if [ -z "$modules" ]; then :; else "$''${PKG_CONFIG:-pkg-config}" --libs $modules; fi; } > $libs.tmp && mv $cflags.tmp $cflags && mv $libs.tmp $libs
+          command = export PKG_CONFIG_PATH=$pcpath"$''${PKG_CONFIG_PATH:+:$''${PKG_CONFIG_PATH}}" && mkdir -p $$(dirname $cflags) && { if [ -z "$compile_modules" ]; then :; else ${pkgConfigCommand} --cflags $compile_modules; fi; } > $cflags.tmp && { if [ -z "$modules" ]; then :; else ${pkgConfigCommand} --libs $modules; fi; } > $libs.tmp && mv $cflags.tmp $cflags && mv $libs.tmp $libs
           description = PKG_CONFIG $modules
 
         rule compile
