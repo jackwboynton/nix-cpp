@@ -75,6 +75,8 @@ let
             pkgConfig
             ;
           moduleFiles = target.moduleFiles or [ ];
+          compileFlags = target.compileFlags or [ ];
+          pkgConfigModule = target.pkgConfigModule or null;
           linkage = target.linkage or null;
           libraryFile = target.libraryFile or null;
           linkOnly = target.linkOnly or false;

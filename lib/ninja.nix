@@ -93,6 +93,7 @@ let
       (map (inc: "-I${lib.escapeShellArg (pathString inc)}") projectIncludes)
       ++ (map (inc: "-isystem ${lib.escapeShellArg (pathString inc)}") externalIncludes)
       ++ (map (def: "-D${lib.escapeShellArg def}") definitions)
+      ++ lib.concatMap (t: t.compileFlags or [ ]) related
       ++ [ (pkgConfigFlags "cflags" target) ]
     );
 

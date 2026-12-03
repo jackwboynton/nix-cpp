@@ -10,4 +10,11 @@ let
     targetsLib = targets;
   };
 in
-targets // project
+targets
+// project
+// {
+  pkgConfig = import ./pkg-config.nix {
+    inherit pkgs;
+    inherit (targets) external;
+  };
+}
