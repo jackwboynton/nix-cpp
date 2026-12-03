@@ -54,6 +54,10 @@
           )
         ) { } examples
         // {
+          dependencies = import ./tests/dependencies.nix {
+            pkgs = nixpkgs.legacyPackages.${system};
+            cpp = self.lib.mkCpp nixpkgs.legacyPackages.${system};
+          };
           iwyu = import ./tests/iwyu.nix {
             pkgs = nixpkgs.legacyPackages.${system};
             cpp = self.lib.mkCpp nixpkgs.legacyPackages.${system};

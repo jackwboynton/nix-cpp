@@ -49,7 +49,9 @@ let
         expandedTargets
         executables
         allTargets
+        normalize
         closure
+        linkClosure
         publicClosure
         usageFor
         dependenciesFor
@@ -63,6 +65,7 @@ let
           executables
           allTargets
           closure
+          linkClosure
           usageFor
           dependenciesFor
           cxxFlags
@@ -88,6 +91,27 @@ let
         inherit src usageFor;
       };
 
+      installedDependency =
+        dependency:
+        let
+          target = normalize dependency;
+        in
+        if target.type == "external" then target else targetPackages.${targetAliases.${target.name}};
+
+      installedUsage = target: {
+        linkage = "static";
+        libraryFile = "lib/lib${target.name}.a";
+        includes = [ "${targetPackages.${targetAliases.${target.name}}}/include" ];
+        definitions.public = target.public.definitions;
+        inherit (target) pkgConfig linkFlags linkLibraries;
+        dependencies = map installedDependency target.public.dependencies;
+        privateDependencies = map installedDependency target.private.dependencies;
+        moduleFiles = map (module: {
+          inherit (module) name;
+          path = installedModulePath target module;
+        }) target.modules;
+      };
+
       targetPackages = lib.mapAttrs (
         key: target:
         let
@@ -98,6 +122,7 @@ let
             inherit
               toolchain
               closure
+              linkClosure
               usageFor
               dependenciesFor
               cxxFlags
@@ -132,7 +157,12 @@ let
           # Plain strip rewrites slim GCC LTO archive indexes without the plugin.
           dontStrip = target.type == "library" && toolchain.ranlibTool == "gcc-ranlib";
           dontConfigure = true;
-          passthru.ninjaFile = targetNinja.ninjaFile;
+          passthru = {
+            ninjaFile = targetNinja.ninjaFile;
+          }
+          // lib.optionalAttrs (target.type == "library") {
+            cppUsage = installedUsage target;
+          };
 
           buildPhase = ''
             runHook preBuild
@@ -191,47 +221,9 @@ let
               '';
             };
 
-            # Store paths, not source-tree include paths, form the installed API.
-            cppUsage =
-              let
-                libraries = lib.filter (t: t.type == "library") allTargets;
-                exported = lib.concatMap publicClosure libraries;
-                exportedExternals = lib.filter (t: t.type == "external") exported;
-                linkTargets = lib.concatMap closure libraries;
-                orderedLibraries = lib.reverseList (
-                  lib.unique (lib.reverseList (lib.filter (t: t.type == "library") linkTargets))
-                );
-              in
-              {
-                moduleFiles = lib.concatMap (
-                  t:
-                  if (t.modules or [ ]) != [ ] then
-                    map (module: {
-                      inherit (module) name;
-                      path = installedModulePath t module;
-                    }) t.modules
-                  else
-                    t.moduleFiles or [ ]
-                ) (lib.unique exported);
-                includes = [
-                  "${projectDrv}/include"
-                ]
-                ++ lib.concatMap (t: [ "${lib.getDev t.package}/include" ] ++ t.includes) exportedExternals;
-                definitions = {
-                  public = lib.unique (lib.concatMap (t: t.definitions.public) exported);
-                  private = [ ];
-                };
-                pkgConfig = lib.unique (lib.concatMap (t: t.pkgConfig or [ ]) exported);
-                linkFlags =
-                  map (t: "${projectDrv}/lib/lib${t.name}.a") orderedLibraries
-                  ++ lib.concatMap (t: t.linkFlags or [ ]) (lib.filter (t: t.type != "external") linkTargets);
-                linkLibraries = lib.concatMap (t: t.linkLibraries or [ ]) (
-                  lib.filter (t: t.type != "external") linkTargets
-                );
-                dependencies = map (t: t // { linkOnly = true; }) (
-                  lib.filter (t: t.type == "external") linkTargets
-                );
-              };
+            # The aggregate is just a set of components; each retains its own
+            # artifact, public compile interface and private link dependencies.
+            cppUsage.dependencies = map installedDependency (lib.filter (t: t.type == "library") allTargets);
 
             tests = pkgs.runCommand "test-${name}" { } ''
               ${lib.concatMapStringsSep "\n" (

@@ -40,6 +40,40 @@ in
 }
 ```
 
+## External libraries
+
+Describe a library once with `cpp.external`, or put the same fields in its
+package's `passthru.cppUsage`:
+
+```nix
+foo = cpp.external {
+  package = pkgs.foo;
+  linkage = "static";
+  libraryFile = "lib/libfoo.a";
+  definitions.public = [ "FOO_STATIC" ];
+  privateDependencies = [ bar ];
+};
+# In each consumer:
+private.dependencies = [ foo ];
+```
+
+`libraryFile` selects an exact file relative to `lib.getLib package`; a missing
+archive fails the build. It does not rebuild the package or change its toolchain
+or libc. `dependencies` exports compile usage; `privateDependencies` contributes
+only to consumers' static links. Private link traversal stops at `linkage =
+"shared"`. Header-only providers may use `linkage = "header-only"` without a file.
+
+An explicit artifact owns its link interface: declare its other libraries through
+dependencies, `linkLibraries`, `linkFlags`, or `pkgConfig`. `pkgConfig` retains its
+existing behavior and describes additional library requirements; listing the exact
+artifact's own module can add a competing `-l` flag. Artifact-aware pkg-config
+import is separate work.
+
+Each `project.targetPackages.<key>` library exports this metadata, including its
+installed headers and modules. Depend on that package to select one component;
+depend on the whole project to select all its libraries. Internal and installed
+dependencies use the same graph, including private edges and cycle diagnostics.
+
 ## Tests
 
 Set `testSources` on a library or executable to create a sibling executable named

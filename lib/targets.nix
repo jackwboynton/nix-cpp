@@ -47,6 +47,7 @@ let
     in
     {
       inherit type;
+      linkage = if type == "library" then "static" else null;
       modules =
         if lib.length moduleNames != lib.length (lib.unique moduleNames) then
           throw "cpp.project: module names must be unique within a target"
@@ -83,6 +84,9 @@ let
       linkLibraries ? [ ],
       linkFlags ? [ ],
       dependencies ? [ ],
+      privateDependencies ? [ ],
+      linkage ? null,
+      libraryFile ? null,
       definitions ? {
         public = [ ];
         private = [ ];
@@ -91,15 +95,41 @@ let
     }:
     let
       usage = package.cppUsage or { };
+      selectedLinkage = if linkage != null then linkage else usage.linkage or null;
+      selectedFile = if libraryFile != null then libraryFile else usage.libraryFile or null;
+      publicDeps = (usage.dependencies or [ ]) ++ dependencies;
+      privateDeps = (usage.privateDependencies or [ ]) ++ privateDependencies;
     in
+    assert lib.assertMsg (builtins.elem selectedLinkage [
+      null
+      "static"
+      "shared"
+      "header-only"
+    ]) "cpp.external: linkage must be static, shared, or header-only";
+    assert lib.assertMsg (
+      selectedFile == null
+      || (
+        builtins.isString selectedFile
+        && selectedFile != ""
+        && !(lib.hasPrefix "/" selectedFile)
+        && !(lib.elem ".." (lib.splitString "/" selectedFile))
+        && selectedLinkage != null
+        && selectedLinkage != "header-only"
+      )
+    ) "cpp.external: libraryFile requires static/shared linkage and a relative library-output path";
     {
       type = "external";
       inherit package;
+      linkage = selectedLinkage;
+      libraryFile = selectedFile;
+      artifact = if selectedFile == null then null else "${lib.getLib package}/${selectedFile}";
       moduleFiles = usage.moduleFiles or [ ];
       includes = (usage.includes or [ ]) ++ includes;
       linkFlags = (usage.linkFlags or [ ]) ++ linkFlags;
       linkLibraries = (usage.linkLibraries or [ ]) ++ linkLibraries;
-      dependencies = (usage.dependencies or [ ]) ++ dependencies;
+      dependencies = publicDeps ++ privateDeps;
+      public.dependencies = publicDeps;
+      private.dependencies = privateDeps;
       definitions = {
         public = (usage.definitions.public or [ ]) ++ (definitions.public or [ ]);
         private = definitions.private or [ ];
