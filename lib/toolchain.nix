@@ -1,13 +1,12 @@
 { pkgs }:
 
 {
+  base ? pkgs.stdenv,
   optimization ? 2,
   lto ? false,
 }:
 
 let
-  #inherit (pkgs) lib;
-  base = pkgs.stdenv;
   cc = base.cc;
 
   isClang = cc.isClang or false;
