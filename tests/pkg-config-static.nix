@@ -1,6 +1,7 @@
 { pkgs, cpp }:
 let
-  vendor = name: code: dependencies: requires:
+  vendor =
+    name: code: dependencies: requires:
     pkgs.stdenv.mkDerivation {
       name = "${name}-1";
       dontUnpack = true;
@@ -24,10 +25,12 @@ let
       '';
     };
   leaf = vendor "pkgstatic_leaf" "int leaf() { return 42; }" [ ] "";
-  middle = vendor "pkgstatic_middle" "int leaf(); int middle() { return leaf(); }"
-    [ leaf ] "pkgstatic_leaf";
-  root = vendor "pkgstatic_root" "int middle(); int selected() { return middle(); }"
-    [ middle ] "pkgstatic_middle";
+  middle = vendor "pkgstatic_middle" "int leaf(); int middle() { return leaf(); }" [
+    leaf
+  ] "pkgstatic_leaf";
+  root = vendor "pkgstatic_root" "int middle(); int selected() { return middle(); }" [
+    middle
+  ] "pkgstatic_middle";
   src = ./pkg-config-static;
   project = cpp.project {
     name = "pkg-config-static-consumer";
@@ -41,20 +44,23 @@ let
     };
   };
 in
-pkgs.runCommandCC "check-pkg-config-static" {
-  nativeBuildInputs = pkgs.lib.filter (package: (package.name or "") != "iwyu")
-    project.devShell.nativeBuildInputs;
-  buildInputs = project.devShell.buildInputs;
-} ''
-  ${project}/bin/app
-  cp ${src}/main.cpp main.cpp
-  build
-  build/bin/app
-  compdb
-  test -s compile_commands.json
-  case "$(cat build/deps/app.libs.rsp)" in
-    *-lpkgstatic_root*-lpkgstatic_middle*-lpkgstatic_leaf*) ;;
-    *) echo "Incorrect transitive static archive order" >&2; exit 1 ;;
-  esac
-  touch "$out"
-''
+pkgs.runCommandCC "check-pkg-config-static"
+  {
+    nativeBuildInputs = pkgs.lib.filter (
+      package: (package.name or "") != "iwyu"
+    ) project.devShell.nativeBuildInputs;
+    buildInputs = project.devShell.buildInputs;
+  }
+  ''
+    ${project}/bin/app
+    cp ${src}/main.cpp main.cpp
+    build
+    build/bin/app
+    compdb
+    test -s compile_commands.json
+    case "$(cat build/deps/app.libs.rsp)" in
+      *-lpkgstatic_root*-lpkgstatic_middle*-lpkgstatic_leaf*) ;;
+      *) echo "Incorrect transitive static archive order" >&2; exit 1 ;;
+    esac
+    touch "$out"
+  ''

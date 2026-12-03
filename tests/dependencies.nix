@@ -70,6 +70,15 @@ let
       };
     };
   };
+  overridden = provider.override {
+    targets.component = cpp.library {
+      name = "component";
+      sources = [ "component.cpp" ];
+      private.dependencies = [ pkgs.fmt ];
+      pkgConfig = [ "fmt" ];
+      public.definitions = [ "OVERRIDDEN_API" ];
+    };
+  };
   consumer = cpp.project {
     name = "component-consumer";
     src = source;
@@ -87,7 +96,7 @@ let
     })
       {
         inherit targets;
-        targetAliases = lib.mapAttrs (_: t: t.name) targets;
+        targetAliases = lib.listToAttrs (lib.mapAttrsToList (key: t: lib.nameValuePair t.name key) targets);
       };
   nodes = rec {
     a = cpp.library {
@@ -113,6 +122,27 @@ let
       sources = [ ];
     };
   };
+  scopedGraph = graphFor {
+    shared = nodes.b // {
+      linkage = "shared";
+    };
+    leaf = nodes.d;
+  };
+  # A small DAG has exponentially many paths, but only twenty-one declarations.
+  layered = lib.fix (
+    self:
+    lib.genAttrs (map toString (lib.range 0 20)) (
+      i:
+      cpp.library {
+        name = "layer-${i}";
+        sources = [ ];
+        private.dependencies = lib.optionals (i != "0") [
+          self.${toString (lib.toInt i - 1)}
+          self.${toString (lib.toInt i - 1)}
+        ];
+      }
+    )
+  );
   cycle = rec {
     a = cpp.library {
       name = "a";
@@ -157,6 +187,14 @@ let
           "right"
         ];
   };
+  mergedCycle = cpp.library {
+    name = "merged-cycle";
+    sources = [ ];
+    private.dependencies = [
+      (component "left" [ (component "right" [ ]) ])
+      (component "right" [ (component "left" [ ]) ])
+    ];
+  };
 in
 assert
   map (t: t.libraryFile) (lib.tail (graph.linkClosure repeated)) == [
@@ -172,10 +210,34 @@ assert
     "c"
     "d"
   ];
+assert
+  map (t: t.name) ((graphFor layered).linkClosure layered."20")
+  == map (i: "layer-${toString i}") (lib.reverseList (lib.range 0 20));
 assert !(builtins.tryEval (builtins.deepSeq ((graphFor cycle).linkClosure cycle.a) true)).success;
+assert !(builtins.tryEval (builtins.deepSeq (graph.linkClosure mergedCycle) true)).success;
 assert lib.length (graph.linkClosure mixed) == 2;
 assert lib.length (graph.closure mixed) == 3;
 assert lib.length (graph.publicClosure selected) == 1;
+assert
+  map (t: t.name) (scopedGraph.closure nodes.b) == [
+    "b"
+    "d"
+  ];
+assert map (t: t.name) (scopedGraph.linkClosure nodes.b) == [ "b" ];
+assert map (t: t.name) (scopedGraph.publicClosure nodes.b) == [ "b" ];
+assert lib.elem vendor provider.targetPackages.component.buildInputs;
+assert !(lib.elem vendor overridden.targetPackages.component.buildInputs);
+assert lib.hasInfix "-DSELECTED_API" (
+  builtins.readFile provider.targetPackages.component.ninjaFile
+);
+assert
+  !(lib.hasInfix "-DSELECTED_API" (builtins.readFile overridden.targetPackages.component.ninjaFile));
+assert lib.hasInfix "-DCOMPONENT_API" (
+  builtins.readFile provider.targetPackages.component.ninjaFile
+);
+assert lib.hasInfix "-DOVERRIDDEN_API" (
+  builtins.readFile overridden.targetPackages.component.ninjaFile
+);
 pkgs.runCommandCC "check-dependency-components"
   {
     nativeBuildInputs = exact.devShell.nativeBuildInputs;

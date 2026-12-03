@@ -120,8 +120,8 @@ let
       (target.package.name or (builtins.baseNameOf (toString target.package)))
       + lib.optionalString ((target.libraryFile or null) != null) ":${target.libraryFile}";
 
-  # Inspect every declaration before deduplicating: equal parent identities may
-  # contain different declarations further down the graph.
+  # Only canonical project targets can be skipped on repeat visits: external or
+  # unregistered declarations with equal identities may have different children.
   # Topological ordering puts every dependent before its libraries, including diamonds.
   traverse =
     children: roots:
@@ -133,11 +133,14 @@ let
           key = identity target;
           deps = children target;
           edges = map (dep: identity (normalize dep)) deps;
+          canonical = target.type != "external" && lib.hasAttr target.name targetAliases;
         in
         if lib.any (entry: entry.key == key) stack then
           throw "cpp.project: dependency cycle: ${
             lib.concatStringsSep " -> " ((map (entry: entry.label) stack) ++ [ (label target) ])
           }"
+        else if canonical && lib.hasAttr key state.seen then
+          state
         else
           lib.foldl'
             (visit (
@@ -151,17 +154,20 @@ let
             ))
             {
               entries = state.entries ++ [ { inherit target key edges; } ];
+              seen = state.seen // lib.optionalAttrs canonical { ${key} = true; };
             }
             deps;
       visited =
         (lib.foldl' (visit [ ]) {
           entries = [ ];
+          seen = { };
         } roots).entries;
       keys = lib.unique (map (entry: entry.key) visited);
+      grouped = lib.groupBy (entry: entry.key) visited;
       entries = map (key: {
-        target = (lib.findFirst (entry: entry.key == key) null visited).target;
+        target = (lib.head grouped.${key}).target;
         inherit key;
-        edges = lib.unique (lib.concatMap (entry: lib.optionals (entry.key == key) entry.edges) visited);
+        edges = lib.unique (lib.concatMap (entry: entry.edges) grouped.${key});
       }) keys;
       sorted = lib.toposort (a: b: lib.elem b.key a.edges) entries;
     in
@@ -172,7 +178,22 @@ let
         lib.concatStringsSep " -> " (map (entry: label entry.target) sorted.cycle)
       }";
 
-  closure = dependency: traverse (target: target.dependencies) [ dependency ];
+  # Share results only for canonical targets, within this graph instance.
+  memoize =
+    f:
+    let
+      cached = lib.mapAttrs (_: target: f target) expandedTargets;
+    in
+    dependency:
+    let
+      target = normalize dependency;
+    in
+    if target.type != "external" && lib.hasAttr target.name targetAliases then
+      cached.${targetAliases.${target.name}}
+    else
+      f target;
+
+  closure = memoize (dependency: traverse (target: target.dependencies) [ dependency ]);
 
   linkChildren =
     target:
@@ -181,11 +202,11 @@ let
     else
       target.dependencies;
 
-  linkClosure = dependency: traverse linkChildren [ dependency ];
+  linkClosure = memoize (dependency: traverse linkChildren [ dependency ]);
 
   # Compile usage traverses public edges only after the first hop. Static
   # linking still needs the complete dependency graph, including private edges.
-  publicClosure =
+  publicClosure = memoize (
     dependency:
     let
       publicChildren =
@@ -197,7 +218,8 @@ let
         else
           target.dependencies;
     in
-    lib.filter (target: !(target.linkOnly or false)) (traverse publicChildren [ dependency ]);
+    lib.filter (target: !(target.linkOnly or false)) (traverse publicChildren [ dependency ])
+  );
 
   usageFor = target: [ target ] ++ lib.concatMap publicClosure target.dependencies;
 
