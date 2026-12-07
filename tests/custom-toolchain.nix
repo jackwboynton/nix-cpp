@@ -2,7 +2,12 @@
 let
   inherit (pkgs) lib;
   llvm = pkgs.llvmPackages_23;
-  base = pkgs.overrideCC llvm.stdenv (llvm.stdenv.cc.override { bintools = llvm.bintools; });
+  # Preserve Darwin's Mach-O linker; llvm.bintools selects ELF LLD.
+  base =
+    if llvm.stdenv.hostPlatform.isDarwin then
+      llvm.stdenv
+    else
+      pkgs.overrideCC llvm.stdenv (llvm.stdenv.cc.override { bintools = llvm.bintools; });
   configured = pkgs.stdenvAdapters.addAttrsToDerivation {
     NIX_CPP_TOOLCHAIN_MARKER = "supplied";
     dontStrip = true;

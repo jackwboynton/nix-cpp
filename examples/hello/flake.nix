@@ -46,7 +46,22 @@
         in
         cpp.project {
           name = "hello";
-          stdenv = nativePkgs.emscriptenStdenv;
+          stdenv = nativePkgs.emscriptenStdenv // {
+            # Emscripten's default checkPhase deliberately fails without a test.
+            mkDerivation =
+              args:
+              nativePkgs.emscriptenStdenv.mkDerivation (
+                args
+                // {
+                  checkPhase = ''
+                    runHook preCheck
+                    test -s build/bin/hello.wasm
+                    test "$(${nativePkgs.buildPackages.nodejs}/bin/node build/bin/hello.js)" = "Hello from nix-cpp!"
+                    runHook postCheck
+                  '';
+                }
+              );
+          };
           src = ./.;
           cxxFlags = "-std=c++23 -O2";
           nativeBuildInputs = [ nativePkgs.buildPackages.nodejs ];
