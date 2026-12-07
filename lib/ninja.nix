@@ -309,7 +309,7 @@ let
     ++ (target.linkOutputs or [ ])
   ) (lib.attrValues executables);
 
-  ninjaFile =
+  ninjaText =
     if
       lib.any (
         name:
@@ -326,7 +326,7 @@ let
     else if assetNameConflict then
       throw "cpp.project: asset directory names cannot match executable filenames"
     else
-      pkgs.writeText "build.ninja" ''
+      ''
         rule pkg_config
           command = export PKG_CONFIG_PATH=$pcpath"$''${PKG_CONFIG_PATH:+:$''${PKG_CONFIG_PATH}}" && mkdir -p $$(dirname $cflags) && { if [ -z "$compile_modules" ]; then :; else ${pkgConfigCommand} --cflags $compile_modules; fi; } > $cflags.tmp && { if [ -z "$modules" ]; then :; else ${pkgConfigCommand} --libs $modules; fi; } > $libs.tmp && mv $cflags.tmp $cflags && mv $libs.tmp $libs
           description = PKG_CONFIG $modules
@@ -374,7 +374,8 @@ let
       '';
 in
 rec {
-  inherit ninjaFile;
+  inherit ninjaText;
+  ninjaFile = pkgs.writeText "build.ninja" ninjaText;
   compdb = pkgs.buildPackages.writeShellScriptBin "compdb" ''
     set -euo pipefail
     ${lib.optionalString (compdbDependencies != [ ]) ''
@@ -397,11 +398,24 @@ rec {
     ++ lib.concatMap (target: map modules.localModulePath (target.modules or [ ])) allTargets
     ++ map modules.localModulePath stagedModules;
 
-  # Configure Ninja from the active toolchain for both builds and Ninja tools.
+  # Share compiler selection between derivation builds and development commands.
+  configure = ''
+    cxx=$(command -v "''${CXX:?CXX must be set}")
+    {
+      printf 'cxx = %s\n' "$cxx"
+      if [ -n "''${ninjaTextPath:-}" ]; then
+        cat "$ninjaTextPath"
+      else
+        # Structured attributes provide the text as a shell variable.
+        printf '%s' "$ninjaText"
+      fi
+    } > build.ninja
+  '';
+
   command = pkgs.buildPackages.writeShellScript "cpp-ninja" ''
     set -eu
-    cxx=$(command -v "''${CXX:?CXX must be set}")
-    printf 'cxx = %s\ninclude %s\n' "$cxx" ${ninjaFile} > build.ninja
+    ninjaTextPath=${ninjaFile}
+    ${configure}
     exec ${pkgs.buildPackages.ninja}/bin/ninja "$@"
   '';
 }
