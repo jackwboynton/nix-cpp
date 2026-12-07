@@ -35,16 +35,10 @@ let
   libraryChanged = project.override {
     targets.math.definitions.private = [ "MATH_PRIVATE=5678" ];
   };
-  # Read the recipes without realising their outputs.
-  noHelpers =
-    target:
-    let
-      recipe = builtins.readFile (builtins.unsafeDiscardOutputDependency target.drvPath);
-    in
-    !(lib.hasInfix "-build.ninja.drv" recipe || lib.hasInfix "-cpp-ninja.drv" recipe);
+  recipes = map (target: builtins.unsafeDiscardOutputDependency target.drvPath) (
+    lib.attrValues project.targetPackages ++ lib.attrValues structured.targetPackages
+  );
 in
-assert lib.all noHelpers (lib.attrValues project.targetPackages);
-assert lib.all noHelpers (lib.attrValues structured.targetPackages);
 assert project.targetPackages.math.drvPath == unrelatedChanged.targetPackages.math.drvPath;
 assert project.targetPackages.app.drvPath == unrelatedChanged.targetPackages.app.drvPath;
 assert project.targetPackages.unrelated.drvPath != unrelatedChanged.targetPackages.unrelated.drvPath;
@@ -56,6 +50,12 @@ pkgs.runCommandCC "check-build-graph"
     nativeBuildInputs = project.devShell.nativeBuildInputs;
   }
   ''
+    for recipe in ${lib.escapeShellArgs recipes}; do
+      if grep -Eq -- '-(build\.ninja|cpp-ninja)\.drv' "$recipe"; then
+        echo "target still depends on Ninja helper derivations: $recipe" >&2
+        exit 1
+      fi
+    done
     test "$(${project}/bin/app)" = "add(20, 22) = 42"
     test "$(${structured}/bin/app)" = "add(20, 22) = 42"
     test "$(${libraryChanged}/bin/app)" = "add(20, 22) = 42"
