@@ -167,6 +167,8 @@ let
           # Plain strip rewrites slim GCC LTO archive indexes without the plugin.
           dontStrip = target.type == "library" && toolchain.ranlibTool == "gcc-ranlib";
           dontConfigure = true;
+          ninjaText = targetNinja.ninjaText;
+          passAsFile = [ "ninjaText" ];
           passthru = {
             ninjaFile = targetNinja.ninjaFile;
           }
@@ -176,7 +178,8 @@ let
 
           buildPhase = ''
             runHook preBuild
-            ${targetNinja.command} -j "$NIX_BUILD_CORES"
+            ${targetNinja.configure}
+            ${pkgs.buildPackages.ninja}/bin/ninja -j "$NIX_BUILD_CORES"
             runHook postBuild
           '';
 
@@ -202,7 +205,7 @@ let
         }
       ) expandedTargets;
 
-      projectDrv = builtins.seq ninjaFile (
+      projectDrv = builtins.seq ninja.ninjaText (
         pkgs.buildPackages.symlinkJoin {
           name = "${name}-${version}";
           pname = name;

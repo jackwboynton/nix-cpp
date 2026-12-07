@@ -54,6 +54,10 @@
           )
         ) { } examples
         // {
+          build-graph = import ./tests/build-graph.nix {
+            pkgs = nixpkgs.legacyPackages.${system};
+            cpp = self.lib.mkCpp nixpkgs.legacyPackages.${system};
+          };
           link-outputs = import ./tests/link-outputs.nix {
             pkgs = nixpkgs.legacyPackages.${system};
             cpp = self.lib.mkCpp nixpkgs.legacyPackages.${system};
