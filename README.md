@@ -40,6 +40,23 @@ in
 }
 ```
 
+## Per-target compiler flags
+
+Libraries and executables accept a `cxxFlags` string, appended after the project's
+language flags for that target's C++, Objective-C++, and C++ module compilation:
+
+```nix
+script = cpp.library {
+  name = "instronimbus-script";
+  sources = [ "script.cpp" ];
+  cxxFlags = "-Wno-c99-extensions";
+};
+```
+
+These flags are private to the target: they are not exported to consumers or
+passed to the linker. Generated `testSources` executables inherit their parent
+target's flags. Objective-C (`.m`) sources continue to use `objcFlags` only.
+
 ## External libraries
 
 Describe a library once with `cpp.external`, or put the same fields in its
