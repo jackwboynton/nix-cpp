@@ -3,6 +3,7 @@
 {
   base ? pkgs.stdenv,
   optimization ? 2,
+  deadCodeElimination ? optimization != 0 && optimization != 1,
   lto ? false,
   ltoFlags ?
     if base.cc.isClang or false then
@@ -46,6 +47,10 @@ let
     else
       throw "nix-cpp: invalid optimization level";
 
+  inherit (base) hostPlatform;
+  splitSections = deadCodeElimination && (hostPlatform.isLinux || hostPlatform.isMinGW);
+  commonFlags = [ optimizationFlag ] ++ pkgs.lib.optionals lto ltoFlags;
+
   stdenv =
     if bintools == null then base else pkgs.overrideCC base (cc.override { inherit bintools; });
 in
@@ -59,8 +64,14 @@ in
     else
       throw "cpp.project: named C++ modules require GCC or Clang";
 
-  compileFlags = [ optimizationFlag ] ++ pkgs.lib.optionals lto ltoFlags;
-  linkFlags = [ optimizationFlag ] ++ pkgs.lib.optionals lto ltoFlags;
+  compileFlags = commonFlags ++ pkgs.lib.optionals splitSections [
+    "-ffunction-sections"
+    "-fdata-sections"
+  ];
+  linkFlags =
+    commonFlags
+    ++ pkgs.lib.optional splitSections "-Wl,--gc-sections"
+    ++ pkgs.lib.optional (deadCodeElimination && hostPlatform.isDarwin) "-Wl,-dead_strip";
 
   # GCC's wrappers load the compiler's LTO plugin when handling archives.
   ranlibTool = if lto && isGcc then "gcc-ranlib" else "ranlib";

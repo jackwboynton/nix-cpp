@@ -162,6 +162,13 @@ the environment's `AR`; `gcc-ar`, `llvm-ar`, or an executable path can be select
 explicitly. Optimization and `lto` remain project settings: overriding
 `lto = false` removes the configured LTO flags from compilation and linking.
 
+The project option `deadCodeElimination` defaults to true at optimization
+levels `2` (the default), `3`, `"s"`, and `"z"`. Set it explicitly to override
+the default independently of LTO. On Linux and MinGW, nix-cpp compiles all
+project targets with `-ffunction-sections -fdata-sections` and links executables
+with `-Wl,--gc-sections`. Darwin only needs `-Wl,-dead_strip`. Other platforms
+keep their toolchain defaults.
+
 Platform setup and dependency recipes remain outside nix-cpp. Supply a stdenv
 built with Nixpkgs compiler wrappers and stdenv adapters when these need changes.
 

@@ -32,6 +32,9 @@ let
 
       toolchain = (import ./toolchain.nix { inherit pkgs; }) (
         (projectArgs.toolchain or { })
+        // lib.optionalAttrs (projectArgs ? deadCodeElimination) {
+          inherit (projectArgs) deadCodeElimination;
+        }
         // {
           base = projectArgs.stdenv or pkgs.stdenv;
           optimization = projectArgs.optimization or 2;
