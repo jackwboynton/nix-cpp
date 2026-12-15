@@ -54,8 +54,18 @@ let
     lto = false;
   };
   defaults = (import ../lib/toolchain.nix { inherit pkgs; }) { };
+  gcFlag = if base.hostPlatform.isDarwin then "-Wl,-dead_strip" else "-Wl,--gc-sections";
+  hasGC = project: lib.hasInfix gcFlag (builtins.readFile project.ninjaFile);
 in
-assert defaults.compileFlags == [ "-O2" ];
+assert defaults.compileFlags == [ "-O2" ] ++ lib.optionals base.hostPlatform.isLinux [
+  "-ffunction-sections"
+  "-fdata-sections"
+];
+assert defaults.linkFlags == [ "-O2" gcFlag ];
+assert hasGC optimized;
+assert !(hasGC plain);
+assert hasGC (plain.override { deadCodeElimination = true; });
+assert !(hasGC (optimized.override { deadCodeElimination = false; }));
 assert defaults.stdenv.cc.drvPath == pkgs.stdenv.cc.drvPath;
 assert optimized.devShell.NIX_CPP_TOOLCHAIN_MARKER == "supplied";
 assert lib.hasInfix "-flto=full" (builtins.readFile optimized.ninjaFile);

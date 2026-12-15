@@ -46,6 +46,8 @@
         in
         cpp.project {
           name = "hello";
+          # emscriptenStdenv reports the native platform, but em++ links with wasm-ld.
+          deadCodeElimination = false;
           stdenv = nativePkgs.emscriptenStdenv // {
             # Emscripten's default checkPhase deliberately fails without a test.
             mkDerivation =
