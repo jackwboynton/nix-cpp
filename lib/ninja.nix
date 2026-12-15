@@ -23,6 +23,8 @@ let
   inherit (pkgs) lib;
   pathString = pathFor;
 
+  targetCxxFlags = target: lib.optionalString ((target.cxxFlags or "") != "") " ${target.cxxFlags}";
+
   compileFlags = lib.escapeShellArgs toolchain.compileFlags;
   linkFlags = lib.escapeShellArgs toolchain.linkFlags;
   pkgConfigCommand =
@@ -174,7 +176,7 @@ let
             interface_flags = ${
               if isGcc then "-x c++" else "-x c++-module -fmodules-embed-all-files -fmodule-output=${bmi}"
             }
-            flags = ${compileFlags} ${cxxFlags} ${flagsFor target} ${modules.moduleFlags mappings}${
+            flags = ${compileFlags} ${cxxFlags}${targetCxxFlags target} ${flagsFor target} ${modules.moduleFlags mappings}${
               lib.optionalString (
                 !isGcc
                 && lib.elem module.name [
@@ -207,11 +209,11 @@ let
             if lib.hasSuffix ".m" path then [ ] else modules.moduleInputs target (target.modules or [ ]);
           languageFlags =
             if lib.hasSuffix ".mm" path then
-              "${cxxFlags} ${objcxxFlags}"
+              "${cxxFlags} ${objcxxFlags}${targetCxxFlags target}"
             else if lib.hasSuffix ".m" path then
               objcFlags
             else
-              cxxFlags;
+              cxxFlags + targetCxxFlags target;
         in
         ''
           build build/obj/${target.name}/${toString i}.o: compile ${path}${compileDeps target imports}

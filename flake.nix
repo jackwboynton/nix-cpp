@@ -54,6 +54,10 @@
           )
         ) { } examples
         // {
+          target-flags = import ./tests/target-flags.nix {
+            pkgs = nixpkgs.legacyPackages.${system};
+            cpp = self.lib.mkCpp nixpkgs.legacyPackages.${system};
+          };
           build-graph = import ./tests/build-graph.nix {
             pkgs = nixpkgs.legacyPackages.${system};
             cpp = self.lib.mkCpp nixpkgs.legacyPackages.${system};

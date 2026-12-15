@@ -13,6 +13,7 @@ let
     args@{
       name,
       sources,
+      cxxFlags ? "",
       module ? null,
       modules ? [ ],
       public ? { },
@@ -56,6 +57,7 @@ let
         else
           checkedModules;
       inherit (args) name sources;
+      inherit cxxFlags;
       public = public // {
         includes = public.includes ++ headers public.headers;
         headers = headers public.headers;
