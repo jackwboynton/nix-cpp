@@ -169,6 +169,10 @@ project targets with `-ffunction-sections -fdata-sections` and links executables
 with `-Wl,--gc-sections`. Darwin only needs `-Wl,-dead_strip`. Other platforms
 keep their toolchain defaults.
 
+Flag selection uses `stdenv.hostPlatform`. Nixpkgs' `emscriptenStdenv` retains
+the native platform, so set `deadCodeElimination = false;` on Emscripten
+projects to leave section garbage collection to `wasm-ld`.
+
 Platform setup and dependency recipes remain outside nix-cpp. Supply a stdenv
 built with Nixpkgs compiler wrappers and stdenv adapters when these need changes.
 
