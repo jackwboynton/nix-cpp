@@ -40,6 +40,38 @@ in
 }
 ```
 
+## Safe C++ in the editor
+
+Expose a second shell alongside your usual `project.devShell` on Apple Silicon
+macOS or x86-64 Linux.
+
+```nix
+devShells.${system}.safe = project.safeDevShell;
+```
+
+Run `nix develop .#safe`, then `compdb` and `nvim .` from the project root.
+The shell exports `CXX_LSP` with the absolute path to its `clangd`. Use it as
+the editor's server command if the editor overrides `PATH`.
+The shell provides [Safe C++](https://safe-c-project.github.io/) 0.5.14's
+`clangd` and `safec++`. Only the shell's `compdb` selects the fork's
+`clang++ -fsafe-cxx`. Builds, `run`, and `project.compdb` keep the project's
+toolchain. The Safe C++ server uses experimental C++ module support and builds
+its own modules from interface sources in the database.
+
+Projects declaring modules build a patched clangd from the pinned Safe C
+source on first use. This can take hours and several GiB of disk space. Nix
+reuses that build across projects. The patch reports unresolved transitive
+imports without reading from the editor's input pipe. It leaves Safe C++
+diagnostics enabled. Projects without modules use the release binary.
+
+Native precompiled
+modules are incompatible, so dependencies available only as binaries may
+not resolve. Regenerate `compile_commands.json` with the regular shell's
+`compdb` and restart clangd when switching back.
+
+To try the hello example from the nix-cpp checkout, run
+`cd examples/hello` and `nix develop ../..#safe -c bash ../../tests/safe-devshell.sh`.
+
 ## Per-target compiler flags
 
 Libraries and executables accept a `cxxFlags` string, appended after the project's
