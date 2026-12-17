@@ -13,7 +13,19 @@ let
     set -eu
     driver="${safe}/bin/clang++ -fsafe-cxx -isystem ${safe}/share/safe-cxx-std"
     ${if pkgs.stdenv.hostPlatform.isDarwin then ''
-      driver+=" -isysroot ''${SDKROOT:?missing Darwin SDK} -isystem $SDKROOT/usr/include/c++/v1"
+      # Nix supplies libc++ separately from the Apple SDK. Preserve the
+      # wrapper's search order, including any target-specific headers.
+      driver+=" -isysroot ''${SDKROOT:?missing Darwin SDK} -nostdinc++"
+      search=$("$CXX" -E -x c++ -v - </dev/null 2>&1)
+      includes=$(printf '%s\n' "$search" | awk '/^ +\/.*\/c[+][+]\/v1\/?$/ { print $1 }')
+      if [ -z "$includes" ]; then
+        echo "No libc++ headers found in $CXX search paths" >&2
+        printf '%s\n' "$search" >&2
+        exit 1
+      fi
+      while IFS= read -r dir; do
+        driver+=" -isystem $dir"
+      done <<< "$includes"
     '' else ''
       driver+=" -stdlib=libc++ -idirafter ${pkgs.glibc.dev}/include"
     ''}
