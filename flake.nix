@@ -44,6 +44,10 @@
     {
       lib.mkCpp = pkgs: import ./lib { inherit pkgs; };
 
+      devShells = forAllSystems (system: {
+        safe = examples.hello.packages.${system}.default.safeDevShell;
+      });
+
       checks = forAllSystems (
         system:
         lib.foldlAttrs (

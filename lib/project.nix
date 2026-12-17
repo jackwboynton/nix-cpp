@@ -246,6 +246,12 @@ let
               touch "$out"
             '';
 
+            safeDevShell = import ./safe-devshell.nix {
+              pkgs = pkgs.buildPackages;
+              inherit (projectDrv) devShell;
+              inherit (ninja) compdb;
+            };
+
             devShell = (import ./devshell.nix { inherit pkgs; }) {
               inherit
                 expandedTargets

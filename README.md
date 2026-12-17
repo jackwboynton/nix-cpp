@@ -40,6 +40,26 @@ in
 }
 ```
 
+## Safe C++ in the editor
+
+Expose a second shell alongside your usual `project.devShell` on Apple Silicon
+macOS or x86-64 Linux.
+
+```nix
+devShells.${system}.safe = project.safeDevShell;
+```
+
+Run `nix develop .#safe`, then `compdb` and `nvim .` from the project root.
+Configure the LSP to resolve `clangd` through PATH if it uses an absolute path.
+The shell provides [Safe C++](https://safe-c-project.github.io/) 0.5.14's
+`clangd` and `safec++`. Only the shell's `compdb` selects the fork's
+`clang++ -fsafe-cxx`. Builds, `run`, and `project.compdb` keep the project's
+toolchain. Regenerate `compile_commands.json` with the regular shell's
+`compdb` and restart clangd when switching back.
+
+To try the hello example from the nix-cpp checkout, run
+`cd examples/hello` and `nix develop ../..#safe -c bash ../../tests/safe-devshell.sh`.
+
 ## Per-target compiler flags
 
 Libraries and executables accept a `cxxFlags` string, appended after the project's

@@ -15,3 +15,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: DeterminateSystems/nix-installer-action@v21
       - run: nix flake check -L
+      - name: Check Safe C++ editor tools
+        working-directory: examples/hello
+        run: nix develop ../..#safe -c bash ../../tests/safe-devshell.sh

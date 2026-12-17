@@ -390,9 +390,10 @@ rec {
       fi
     done
     ${command} -t compdb compile compile_module \
-      | ${lib.getExe pkgs.buildPackages.jq} --args '
+      | ${lib.getExe pkgs.buildPackages.jq} --arg driver "''${NIX_CPP_COMPDB_CXX:-}" --args '
           ($ARGS.positional | [range(0; length; 2) as $i | {key: .[$i], value: .[$i+1]}] | from_entries) as $flags
           | map(.command |= gsub("(?<rsp>@build/deps/[^ ]+[.]cflags[.]rsp)"; $flags[.rsp] // .rsp))
+          | if $driver == "" then . else map(.command |= sub("^[^ ]+"; $driver)) end
         ' -- "''${flags[@]}" > compile_commands.json
   '';
   compdbDependencies =
