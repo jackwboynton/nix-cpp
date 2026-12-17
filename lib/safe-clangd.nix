@@ -28,6 +28,8 @@ pkgs.llvmPackages.stdenv.mkDerivation {
     "-DLLVM_ENABLE_PROJECTS=clang;clang-tools-extra"
     "-DCLANG_ENABLE_CIR=ON"
     "-DLLVM_TARGETS_TO_BUILD=Native"
+    # llvm-strings probes for Xcode's iconv even when building just clangd.
+    "-DLLVM_TOOL_LLVM_STRINGS_BUILD=OFF"
     "-DLLVM_INCLUDE_TESTS=OFF"
     "-DLLVM_INCLUDE_BENCHMARKS=OFF"
     "-DLLVM_ENABLE_LIBXML2=OFF"
