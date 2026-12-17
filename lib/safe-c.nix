@@ -24,7 +24,12 @@ pkgs.stdenvNoCC.mkDerivation {
     inherit (source) hash;
   };
 
-  nativeBuildInputs = lib.optionals stdenv.hostPlatform.isLinux [ pkgs.autoPatchelfHook ];
+  nativeBuildInputs =
+    lib.optionals stdenv.hostPlatform.isLinux [ pkgs.autoPatchelfHook ]
+    ++ lib.optionals stdenv.hostPlatform.isDarwin [
+      pkgs.cctools
+      pkgs.darwin.autoSignDarwinBinariesHook
+    ];
   buildInputs = lib.optionals stdenv.hostPlatform.isLinux [
     stdenv.cc.cc.lib
     pkgs.zlib
@@ -39,5 +44,22 @@ pkgs.stdenvNoCC.mkDerivation {
     mkdir -p "$out"
     cp -R . "$out/"
     runHook postInstall
+  '';
+
+  postInstall = lib.optionalString stdenv.hostPlatform.isDarwin ''
+    # Keep the replacement within the space reserved by the Mach-O load command.
+    mkdir -p "$out/lib"
+    ln -s ${lib.getLib pkgs.zstd}/lib/libzstd.1.dylib "$out/lib/libzstd.1.dylib"
+    for tool in "$out/bin/"{clang,clangd,clang-scan-deps}; do
+      install_name_tool -change /opt/homebrew/opt/zstd/lib/libzstd.1.dylib \
+        @loader_path/../lib/libzstd.1.dylib "$tool"
+
+      # The macOS CI runner has Homebrew, which can hide missing dependencies.
+      deps=$(otool -L "$tool")
+      if [[ "$deps" == */opt/homebrew/* ]]; then
+        echo "$deps" >&2
+        exit 1
+      fi
+    done
   '';
 }
