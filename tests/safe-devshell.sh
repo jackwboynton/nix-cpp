@@ -12,4 +12,4 @@ grep -F -- '-fsafe-cxx' clangd.log
 
 build hello
 grep -Fx "cxx = $(command -v "$CXX")" build.ninja
-test "$(run hello)" = "Hello from nix-cpp!"
+test "$(./build/bin/hello)" = "Hello from nix-cpp!"

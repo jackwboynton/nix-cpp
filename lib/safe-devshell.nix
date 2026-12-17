@@ -12,7 +12,7 @@ let
   safeCompdb = pkgs.writeShellScriptBin "compdb" ''
     set -eu
     driver="${safe}/bin/clang++ -fsafe-cxx -isystem ${safe}/share/safe-cxx-std"
-    ${if pkgs.stdenv.isDarwin then ''
+    ${if pkgs.stdenv.hostPlatform.isDarwin then ''
       driver+=" -isysroot ''${SDKROOT:?missing Darwin SDK} -isystem $SDKROOT/usr/include/c++/v1"
     '' else ''
       driver+=" -stdlib=libc++ -idirafter ${pkgs.glibc.dev}/include"

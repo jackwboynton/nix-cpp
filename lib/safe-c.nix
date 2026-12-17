@@ -24,8 +24,8 @@ pkgs.stdenvNoCC.mkDerivation {
     inherit (source) hash;
   };
 
-  nativeBuildInputs = lib.optionals stdenv.isLinux [ pkgs.autoPatchelfHook ];
-  buildInputs = lib.optionals stdenv.isLinux [
+  nativeBuildInputs = lib.optionals stdenv.hostPlatform.isLinux [ pkgs.autoPatchelfHook ];
+  buildInputs = lib.optionals stdenv.hostPlatform.isLinux [
     stdenv.cc.cc.lib
     pkgs.zlib
     pkgs.zstd
