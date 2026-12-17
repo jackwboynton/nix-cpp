@@ -50,7 +50,8 @@ devShells.${system}.safe = project.safeDevShell;
 ```
 
 Run `nix develop .#safe`, then `compdb` and `nvim .` from the project root.
-Configure the LSP to resolve `clangd` through PATH if it uses an absolute path.
+The shell exports `CXX_LSP` with the absolute path to its `clangd`. Use it as
+the editor's server command if the editor overrides `PATH`.
 The shell provides [Safe C++](https://safe-c-project.github.io/) 0.5.14's
 `clangd` and `safec++`. Only the shell's `compdb` selects the fork's
 `clang++ -fsafe-cxx`. Builds, `run`, and `project.compdb` keep the project's

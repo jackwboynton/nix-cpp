@@ -34,6 +34,7 @@ let
   '';
 in
 devShell.overrideAttrs (old: {
+  CXX_LSP = "${safe}/bin/clangd";
   shellHook = (old.shellHook or "") + ''
     export PATH="${safeCompdb}/bin:${tools}/bin:$PATH"
   '';
