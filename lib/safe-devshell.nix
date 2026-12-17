@@ -1,11 +1,18 @@
-{ pkgs, devShell, compdb }:
+{
+  pkgs,
+  devShell,
+  compdb,
+  hasModules
+}:
 let
   safe = import ./safe-c.nix { inherit pkgs; };
+
+  server = if hasModules then import ./safe-clangd.nix { inherit pkgs safe; } else safe;
 
   # Keep the unwrapped clang and linker off PATH. clangd reads the driver
   # arguments directly, so it needs the flags normally added by safec++.
   clangd = pkgs.writeShellScript "safe-clangd" ''
-    exec ${safe}/bin/clangd --experimental-modules-support --reuse-prebuilt-module-file=false "$@"
+    exec ${server}/bin/clangd --experimental-modules-support --reuse-prebuilt-module-file=false "$@"
   '';
   tools = pkgs.runCommand "safe-cxx-tools" { } ''
     mkdir -p "$out/bin"

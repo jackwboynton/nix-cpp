@@ -56,7 +56,15 @@ The shell provides [Safe C++](https://safe-c-project.github.io/) 0.5.14's
 `clangd` and `safec++`. Only the shell's `compdb` selects the fork's
 `clang++ -fsafe-cxx`. Builds, `run`, and `project.compdb` keep the project's
 toolchain. The Safe C++ server uses experimental C++ module support and builds
-its own modules from interface sources in the database. Native precompiled
+its own modules from interface sources in the database.
+
+Projects declaring modules build a patched clangd from the pinned Safe C
+source on first use. This can take hours and several GiB of disk space. Nix
+reuses that build across projects. The patch reports unresolved transitive
+imports without reading from the editor's input pipe. It leaves Safe C++
+diagnostics enabled. Projects without modules use the release binary.
+
+Native precompiled
 modules are incompatible, so dependencies available only as binaries may
 not resolve. Regenerate `compile_commands.json` with the regular shell's
 `compdb` and restart clangd when switching back.

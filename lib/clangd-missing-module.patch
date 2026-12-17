@@ -1,0 +1,33 @@
+--- a/clang-tools-extra/clangd/ModulesBuilder.cpp
++++ b/clang-tools-extra/clangd/ModulesBuilder.cpp
+@@ -1047,10 +1047,15 @@
+   auto VisitDeps = [&](StringRef ModuleName, auto Visitor) -> void {
+     ModuleNamesSet.insert(ModuleName);
+ 
+-    for (StringRef RequiredModuleName : MDB.getRequiredModules(
+-             MDB.getSourceForModuleName(ModuleName, RequiredSource)))
+-      if (ModuleNamesSet.insert(RequiredModuleName).second)
+-        Visitor(RequiredModuleName, Visitor);
++    // A transitive import can be missing even when the root was resolved.
++    // Scanning an empty path can make the driver read the LSP input stream.
++    // Keep the missing name in dependency order for the caller to diagnose.
++    auto Source = MDB.getSourceForModuleName(ModuleName, RequiredSource);
++    if (!Source.empty()) {
++      for (StringRef RequiredModuleName : MDB.getRequiredModules(Source))
++        if (ModuleNamesSet.insert(RequiredModuleName).second)
++          Visitor(RequiredModuleName, Visitor);
++    }
+ 
+     ModuleNames.push_back(ModuleName.str());
+   };
+@@ -1267,6 +1272,10 @@
+ 
+     std::string ReqFileName =
+         MDB.getSourceForModuleName(ReqModuleName, RequiredSource);
++    if (ReqFileName.empty())
++      return llvm::createStringError(llvm::formatv(
++          "Cannot resolve module {0} required by {1}", ReqModuleName,
++          ModuleName));
+     auto Cmd = getCDB().getCompileCommand(ReqFileName);
+     if (!Cmd)
+       return llvm::createStringError(
