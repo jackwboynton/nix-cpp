@@ -54,8 +54,13 @@ if __name__ == "__main__":
     import threading
 
     with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp).resolve()
+        root = Path(tmp).resolve() / "project"
+        root.mkdir()
+        # Like Nix-provided std.cppm, this source has no parent database.
+        external = str(root.parent / "external.cppm")
         sources = {
+            external: "export module external;\nexport int value() { return 1; }\n",
+            "consumer.cpp": "import external;\nint answer() { return value(); }\n",
             "leaf.cppm": 'module;\n#pragma clang diagnostic ignored "-Wshadow"\nexport module leaf;\n',
             "middle.cppm": "export module middle;\nexport import leaf;\n",
             "main.cpp": "import middle;\nint main() {}\n",
@@ -69,6 +74,11 @@ if __name__ == "__main__":
                 "arguments": ["clang++", "-std=c++23", "-fsafe-cxx", "-c", name],
             })
         (root / "compile_commands.json").write_text(json.dumps(commands))
+
+        subprocess.run(
+            [os.environ["CXX_LSP"], "--enable-config=false", "--check=consumer.cpp"],
+            cwd=root, check=True, timeout=30,
+        )
 
         with subprocess.Popen(
             [os.environ["CXX_LSP"], "--enable-config=false", "--background-index=false"],

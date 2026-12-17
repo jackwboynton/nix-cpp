@@ -12,6 +12,22 @@ let
   # Keep the unwrapped clang and linker off PATH. clangd reads the driver
   # arguments directly, so it needs the flags normally added by safec++.
   clangd = pkgs.writeShellScript "safe-clangd" ''
+    # Nix-provided interfaces (including std.cppm) live outside the source
+    # tree. Use the project's database for those files too.
+    dir="$PWD"
+    for arg in "$@"; do
+      case "$arg" in
+        -compile-commands-dir|--compile-commands-dir|-compile-commands-dir=*|--compile-commands-dir=*) dir=; break ;;
+      esac
+    done
+    while [[ -n "$dir" && "$dir" != / ]]; do
+      if [[ -f "$dir/compile_commands.json" ]]; then
+        set -- "--compile-commands-dir=$dir" "$@"
+        break
+      fi
+      [[ ! -e "$dir/.git" ]] || break
+      dir="''${dir%/*}"
+    done
     exec ${server}/bin/clangd --experimental-modules-support --reuse-prebuilt-module-file=false "$@"
   '';
   tools = pkgs.runCommand "safe-cxx-tools" { } ''
