@@ -46,6 +46,7 @@
 
       devShells = forAllSystems (system: {
         safe = examples.hello.packages.${system}.default.safeDevShell;
+        safe-modules = examples.modules.packages.${system}.default.safeDevShell;
       });
 
       checks = forAllSystems (

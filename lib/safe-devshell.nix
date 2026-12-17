@@ -4,9 +4,12 @@ let
 
   # Keep the unwrapped clang and linker off PATH. clangd reads the driver
   # arguments directly, so it needs the flags normally added by safec++.
+  clangd = pkgs.writeShellScript "safe-clangd" ''
+    exec ${safe}/bin/clangd --experimental-modules-support --reuse-prebuilt-module-file=false "$@"
+  '';
   tools = pkgs.runCommand "safe-cxx-tools" { } ''
     mkdir -p "$out/bin"
-    ln -s ${safe}/bin/clangd "$out/bin/clangd"
+    ln -s ${clangd} "$out/bin/clangd"
     ln -s ${safe}/bin/safec++ "$out/bin/safec++"
   '';
   safeCompdb = pkgs.writeShellScriptBin "compdb" ''
@@ -34,7 +37,7 @@ let
   '';
 in
 devShell.overrideAttrs (old: {
-  CXX_LSP = "${safe}/bin/clangd";
+  CXX_LSP = "${tools}/bin/clangd";
   shellHook = (old.shellHook or "") + ''
     export PATH="${safeCompdb}/bin:${tools}/bin:$PATH"
   '';
