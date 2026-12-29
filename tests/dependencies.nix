@@ -122,6 +122,24 @@ let
       sources = [ ];
     };
   };
+  # Resolving d promotes b and c ahead of the unrelated sibling. Both must
+  # wait for a, even though it was the last direct dependency declared.
+  reordered = nodes // {
+    app = cpp.executable {
+      name = "app";
+      sources = [ "main.cpp" ];
+      private.dependencies = with nodes; [
+        d
+        (cpp.library {
+          name = "sibling";
+          sources = [ ];
+        })
+        b
+        c
+        a
+      ];
+    };
+  };
   scopedGraph = graphFor {
     shared = nodes.b // {
       linkage = "shared";
@@ -209,6 +227,15 @@ assert
     "b"
     "c"
     "d"
+  ];
+assert
+  map (t: t.name) ((graphFor reordered).linkClosure reordered.app) == [
+    "app"
+    "a"
+    "b"
+    "c"
+    "d"
+    "sibling"
   ];
 assert
   map (t: t.name) ((graphFor layered).linkClosure layered."20")
