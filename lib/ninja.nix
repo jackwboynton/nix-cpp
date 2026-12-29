@@ -200,24 +200,31 @@ let
 
   compileRules =
     target:
+    let
+      targetFlags = flagsFor target;
+      targetImports = modules.moduleInputs target (target.modules or [ ]);
+      targetDeps = compileDeps target targetImports;
+      objcDeps = compileDeps target [ ];
+    in
     lib.concatStringsSep "\n" (
       lib.imap0 (
         i: source:
         let
           path = pathString source;
-          imports =
-            if lib.hasSuffix ".m" path then [ ] else modules.moduleInputs target (target.modules or [ ]);
+          objc = lib.hasSuffix ".m" path;
+          deps = if objc then objcDeps else targetDeps;
+          imports = if objc then [ ] else targetImports;
           languageFlags =
             if lib.hasSuffix ".mm" path then
               "${cxxFlags} ${objcxxFlags}${targetCxxFlags target}"
-            else if lib.hasSuffix ".m" path then
+            else if objc then
               objcFlags
             else
               cxxFlags + targetCxxFlags target;
         in
         ''
-          build build/obj/${target.name}/${toString i}.o: compile ${path}${compileDeps target imports}
-            flags = ${compileFlags} ${languageFlags} ${flagsFor target} ${modules.moduleFlags imports}
+          build build/obj/${target.name}/${toString i}.o: compile ${path}${deps}
+            flags = ${compileFlags} ${languageFlags} ${targetFlags} ${modules.moduleFlags imports}
         ''
       ) target.sources
     );
