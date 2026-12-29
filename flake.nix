@@ -44,6 +44,17 @@
     {
       lib.mkCpp = pkgs: import ./lib { inherit pkgs; };
 
+      devShells = forAllSystems (
+        system:
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+        in
+        import ./tests/devshell.nix {
+          inherit pkgs;
+          cpp = self.lib.mkCpp pkgs;
+        }
+      );
+
       checks = forAllSystems (
         system:
         lib.foldlAttrs (

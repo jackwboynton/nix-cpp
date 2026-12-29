@@ -212,3 +212,21 @@ Early development.
 Currently supports C++ executables, static libraries, and internal dependency propagation.
 
 External dependency adapters, broader platform support, and more advanced build features are inprogress.
+
+## Benchmarking dev shell startup
+
+Run `./tests/bench-devshell.sh --export-json before.json` from the repo root.
+Repeat with a different filename after a change. Compare the two project sizes
+with and without the evaluation cache. Both measurements use a warm store.
+
+The small shell has 7 targets and 7 translation units. The large shell has
+42 targets and 657 translation units. Both use the same toolchain and shared
+library dependency pattern. Source paths are synthetic, so these shells are
+for startup measurements only.
+
+Use a separate run to profile evaluation.
+
+```sh
+nix develop --no-eval-cache --eval-profiler flamegraph .#bench-large -c true
+nix shell nixpkgs#flamegraph -c flamegraph.pl nix.profile > devshell.svg
+```
