@@ -205,12 +205,14 @@ let
         }
       ) expandedTargets;
 
-      projectDrv = builtins.seq ninja.ninjaText (
+      projectDrv =
+        # Selecting .override must leave the original manifest unevaluated.
         pkgs.buildPackages.symlinkJoin {
           name = "${name}-${version}";
           pname = name;
           inherit version;
-          paths = lib.attrValues targetPackages;
+          # Validate cross-target outputs when the aggregate is demanded.
+          paths = builtins.seq ninja.ninjaText (lib.attrValues targetPackages);
           postBuild = projectArgs.postBuild or "";
           passthru = {
             targets = expandedTargets;
@@ -259,8 +261,7 @@ let
               inherit (toolchain) stdenv;
             };
           };
-        }
-      );
+        };
     in
     projectDrv
     // {

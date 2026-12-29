@@ -24,6 +24,13 @@ let
       };
     };
   };
+  # Replacing a source list must not render the discarded project's manifest.
+  intermediate = project.override {
+    targets.app.sources = [ (throw "rendered discarded Ninja manifest") ];
+  };
+  restored = intermediate.override {
+    targets.app.sources = [ "main.cpp" ];
+  };
   structured = project.override {
     stdenv = pkgs.stdenvAdapters.addAttrsToDerivation {
       __structuredAttrs = true;
@@ -39,6 +46,8 @@ let
     lib.attrValues project.targetPackages ++ lib.attrValues structured.targetPackages
   );
 in
+assert !(builtins.tryEval intermediate.drvPath).success;
+assert restored.devShell.drvPath == project.devShell.drvPath;
 assert project.targetPackages.math.drvPath == unrelatedChanged.targetPackages.math.drvPath;
 assert project.targetPackages.app.drvPath == unrelatedChanged.targetPackages.app.drvPath;
 assert project.targetPackages.unrelated.drvPath != unrelatedChanged.targetPackages.unrelated.drvPath;
