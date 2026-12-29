@@ -13,14 +13,13 @@
 
 let
   inherit (pkgs) lib;
-
-  iwyu = pkgs.pkgsBuildBuild.include-what-you-use.overrideAttrs (old: {
-    postInstall = (old.postInstall or "") + ''
-      # Nix's C++ header flags use -cxx-isystem, which IWYU's wrapper ignores.
-      substituteInPlace $out/bin/include-what-you-use \
-        --replace-fail '-isystem)' '-isystem|-cxx-isystem)'
-    '';
-  });
+  # Keep a flake's existing store path alive without re-copying nixpkgs.
+  source = toString pkgs.path;
+  nixpkgs =
+    if builtins.dirOf source == builtins.storeDir then
+      builtins.appendContext source { ${source}.path = true; }
+    else
+      "${pkgs.path}";
 
   runCases = lib.concatStringsSep "\n" (
     lib.mapAttrsToList (
@@ -55,7 +54,10 @@ in
         echo "No compile_commands.json found. Run compdb in the project directory first." >&2
         exit 1
       fi
-      exec ${iwyu}/bin/iwyu_tool.py -p . "$@"
+      tool=$(nix build --no-link --print-out-paths --file ${./iwyu.nix} \
+        --argstr nixpkgs ${nixpkgs} \
+        --argstr system ${pkgs.stdenv.buildPlatform.system}) || exit $?
+      exec "$tool/bin/iwyu_tool.py" -p . "$@"
     '')
   ];
   buildInputs = externalPackages;
