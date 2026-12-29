@@ -127,56 +127,60 @@ let
     children: roots:
     let
       visit =
-        stack: state: dependency:
+        active: path: parent: state: dependency:
         let
           target = normalize dependency;
           key = identity target;
-          deps = children target;
-          edges = map (dep: identity (normalize dep)) deps;
-          canonical = target.type != "external" && lib.hasAttr target.name targetAliases;
+          seen = state.nodes ? ${key};
+          canonical = target.type != "external" && targetAliases ? ${target.name};
+          edges = state.edges ++ lib.optional (parent != null) { inherit key parent; };
         in
-        if lib.any (entry: entry.key == key) stack then
-          throw "cpp.project: dependency cycle: ${
-            lib.concatStringsSep " -> " ((map (entry: entry.label) stack) ++ [ (label target) ])
-          }"
-        else if canonical && lib.hasAttr key state.seen then
-          state
+        if active ? ${key} then
+          throw "cpp.project: dependency cycle: ${lib.concatStringsSep " -> " (path ++ [ (label target) ])}"
+        else if seen && canonical then
+          state // { inherit edges; }
         else
-          lib.foldl'
-            (visit (
-              stack
-              ++ [
-                {
-                  inherit key;
-                  label = label target;
-                }
-              ]
-            ))
-            {
-              entries = state.entries ++ [ { inherit target key edges; } ];
-              seen = state.seen // lib.optionalAttrs canonical { ${key} = true; };
-            }
-            deps;
-      visited =
-        (lib.foldl' (visit [ ]) {
-          entries = [ ];
-          seen = { };
-        } roots).entries;
-      keys = lib.unique (map (entry: entry.key) visited);
-      grouped = lib.groupBy (entry: entry.key) visited;
-      entries = map (key: {
-        target = (lib.head grouped.${key}).target;
-        inherit key;
-        edges = lib.unique (lib.concatMap (entry: entry.edges) grouped.${key});
-      }) keys;
-      sorted = lib.toposort (a: b: lib.elem b.key a.edges) entries;
+          lib.foldl' (visit (active // { ${key} = true; }) (path ++ [ (label target) ]) key) {
+            inherit edges;
+            keys = if seen then state.keys else state.keys ++ [ key ];
+            nodes = if seen then state.nodes else state.nodes // { ${key} = target; };
+          } (children target);
+      graph = lib.foldl' (visit { } [ ] null) {
+        nodes = { };
+        keys = [ ];
+        edges = [ ];
+      } roots;
+
+      # Index dependents once. Match lib.toposort's tie breaking: only partition
+      # the remaining list when a library must wait for a dependent.
+      incoming = lib.groupBy (edge: edge.key) graph.edges;
+      sort =
+        done: keys:
+        let
+          next =
+            stack: key: rest:
+            let
+              pending = builtins.filter (edge: !(done ? ${edge.parent})) (incoming.${key} or [ ]);
+              blockers = builtins.listToAttrs (
+                map (edge: {
+                  name = edge.parent;
+                  value = true;
+                }) pending
+              );
+              parts = builtins.partition (k: blockers ? ${k}) rest;
+            in
+            if pending == [ ] then
+              [ graph.nodes.${key} ] ++ sort (done // { ${key} = true; }) (stack ++ rest)
+            else if lib.any (k: blockers ? ${k}) stack then
+              throw "cpp.project: dependency cycle: ${
+                lib.concatStringsSep " -> " (map (k: label graph.nodes.${k}) (lib.reverseList stack ++ [ key ]))
+              }"
+            else
+              next ([ key ] ++ stack) (lib.head parts.right) (lib.tail parts.right ++ parts.wrong);
+        in
+        if keys == [ ] then [ ] else next [ ] (lib.head keys) (lib.tail keys);
     in
-    if sorted ? result then
-      map (entry: entry.target) sorted.result
-    else
-      throw "cpp.project: dependency cycle: ${
-        lib.concatStringsSep " -> " (map (entry: label entry.target) sorted.cycle)
-      }";
+    sort { } graph.keys;
 
   # Share results only for canonical targets, within this graph instance.
   memoize =
