@@ -5,6 +5,7 @@
   executables,
   externalPackages,
   ninjaCommand,
+  shellNinja,
   compdb,
   exeSuffix,
   stdenv ? pkgs.stdenv,
@@ -31,7 +32,7 @@ let
 in
 (pkgs.mkShell.override { inherit stdenv; }) {
   packages = [
-    pkgs.buildPackages.ninja
+    shellNinja
     pkgConfigTool
 
     (pkgs.buildPackages.writeShellScriptBin "build" ''
@@ -61,6 +62,14 @@ in
   buildInputs = externalPackages;
 
   shellHook = ''
+    # nix develop can reuse an environment captured with a different core count.
+    if nixCppCores=$(nix config show cores 2>/dev/null) && [[ "$nixCppCores" =~ ^[0-9]+$ ]]; then
+      if [[ "$nixCppCores" == 0 ]]; then
+        nixCppCores=$(${pkgs.buildPackages.coreutils}/bin/nproc)
+      fi
+      export NIX_BUILD_CORES="$nixCppCores"
+    fi
+    unset nixCppCores
     complete -W ${lib.escapeShellArg (lib.concatStringsSep " " (lib.attrNames expandedTargets))} run build
   '';
 }

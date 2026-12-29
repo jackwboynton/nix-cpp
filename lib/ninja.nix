@@ -421,10 +421,14 @@ rec {
     } > build.ninja
   '';
 
+  shellNinja = pkgs.buildPackages.writeShellScriptBin "ninja" ''
+    exec ${pkgs.buildPackages.ninja}/bin/ninja -j "''${NIX_BUILD_CORES:-1}" "$@"
+  '';
+
   command = pkgs.buildPackages.writeShellScript "cpp-ninja" ''
     set -eu
     ninjaTextPath=${ninjaFile}
     ${configure}
-    exec ${pkgs.buildPackages.ninja}/bin/ninja "$@"
+    exec ${shellNinja}/bin/ninja "$@"
   '';
 }

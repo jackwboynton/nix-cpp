@@ -257,7 +257,7 @@ let
                 pkgConfigTool
                 ;
               ninjaCommand = ninja.command;
-              inherit (ninja) compdb;
+              inherit (ninja) compdb shellNinja;
               inherit (toolchain) stdenv;
             };
           };

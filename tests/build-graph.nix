@@ -69,7 +69,13 @@ pkgs.runCommandCC "check-build-graph"
     test "$(${structured}/bin/app)" = "add(20, 22) = 42"
     test "$(${libraryChanged}/bin/app)" = "add(20, 22) = 42"
     cp -R ${src}/. .
-    build app
+    export NIX_BUILD_CORES=1 NINJA_STATUS='running=%r '
+    build app > build.log
+    ninja -t clean
+    ninja app > ninja.log
+    for log in build.log ninja.log; do
+      test "$(grep -o '^running=[0-9]*' "$log" | sort -u)" = running=1
+    done
     run app > run.log
     grep -q 'add(20, 22) = 42' run.log
     compdb
