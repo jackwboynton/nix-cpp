@@ -1,5 +1,18 @@
 { pkgs, cpp }:
 let
+  # A sandboxed check cannot invoke Nix. Substitute only the build command
+  # and run the real tool from the same expression as the dev shell.
+  tool = import ../lib/iwyu.nix {
+    nixpkgs = pkgs.path;
+    system = pkgs.stdenv.buildPlatform.system;
+  };
+  nix = pkgs.writeShellScriptBin "nix" ''
+    set -eu
+    touch nix-called
+    test "$1" = build
+    test "$5" = "${../lib/iwyu.nix}"
+    echo "${tool}"
+  '';
   source = pkgs.writeTextDir "main.cpp" ''
     #include <vector>
     #include <zlib.h>
@@ -18,7 +31,7 @@ let
 in
 pkgs.runCommandCC "check-iwyu"
   {
-    nativeBuildInputs = project.devShell.nativeBuildInputs;
+    nativeBuildInputs = project.devShell.nativeBuildInputs ++ [ nix ];
   }
   ''
     cp ${source}/main.cpp .
@@ -27,6 +40,7 @@ pkgs.runCommandCC "check-iwyu"
       exit 1
     fi
     grep -q 'Run compdb' missing.log
+    test ! -e nix-called
 
     compdb
     test -s build/deps/app.cflags.rsp
@@ -44,6 +58,7 @@ pkgs.runCommandCC "check-iwyu"
       echo "iwyu failed to report the unused include" >&2
       exit 1
     fi
+    test -e nix-called
     cat report.log
     grep -q 'main.cpp should remove these lines:' report.log
     grep -q '^- #include <vector>' report.log

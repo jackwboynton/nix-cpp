@@ -197,6 +197,17 @@ shell. Run them with `run <name>-tests`; this builds the target if needed before
 running it. In the Bash devshell, `run` and `build` tab-complete target names. An
 empty `testSources` list does not create a target.
 
+## Include What You Use
+
+Run `compdb` in the project root, then `iwyu` or `iwyu main.cpp`. The command
+uses `nix build` on demand, so entering the shell skips IWYU. The first run
+may download or compile the tool. Subsequent runs reuse the store output
+until it is garbage-collected. Keep `nix` on your PATH.
+
+IWYU uses the project's nixpkgs source and build platform with the nix-cpp
+header flag fix. The separate import does not inherit project overlays or
+nixpkgs configuration.
+
 ## Design principles
 
 1. **One source of truth.** Build targets and dependencies are declared exclusively in Nix.
