@@ -15,3 +15,17 @@ jobs:
       - uses: actions/checkout@v4
       - uses: DeterminateSystems/nix-installer-action@v21
       - run: nix flake check -L
+      - name: Check Safe C++ editor tools
+        working-directory: examples/hello
+        run: nix develop ../..#safe -c bash ../../tests/safe-devshell.sh
+      - name: Check Safe C++ module imports
+        if: runner.os == 'macOS'
+        working-directory: examples/modules
+        run: |
+          nix develop ../..#safe-modules -c bash -eu -c '
+            compdb
+            test -f build/modules/example.ui.pcm
+            if grep -F -- "-fmodule-file=" compile_commands.json; then exit 1; fi
+            "$CXX_LSP" --check=main.cpp --compile-commands-dir=.
+            python3 ../../tests/safe-module-lsp.py
+          '

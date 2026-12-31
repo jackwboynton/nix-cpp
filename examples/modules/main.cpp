@@ -1,6 +1,6 @@
 import example.ui;
 
-struct Plot { int value; };
+struct Plot { int value{}; };
 
 template<>
 struct ui::ViewTraits<Plot> {
